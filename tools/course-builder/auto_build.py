@@ -193,8 +193,8 @@ def main():
         hp = [N[x] for x in osm['ways'][sel['ways'][i]]['nodes'] if x in N]
         end = Point(hp[-1][1], hp[-1][0])
         if not any(g.distance(end) < 0.0004 for g in greens): missing.append(i)
-        line_yds.append(sum(math.dist((hp[k][0] * 110860, hp[k][1] * 111320 * math.cos(math.radians(hp[k][0]))),
-                                      (hp[k + 1][0] * 110860, hp[k + 1][1] * 111320 * math.cos(math.radians(hp[k + 1][0])))) for k in range(len(hp) - 1)) * 1.0936)
+        mx = 111320 * math.cos(math.radians(hp[0][0]))   # one east-west scale for the whole line (a per-point scale adds phantom length)
+        line_yds.append(sum(math.dist((hp[k][0] * 110860, hp[k][1] * mx), (hp[k + 1][0] * 110860, hp[k + 1][1] * mx)) for k in range(len(hp) - 1)) * 1.0936)
     if missing: raise NoData(f"no green is mapped at the end of hole {', '.join(map(str, missing))}")
 
     # scorecard
@@ -204,6 +204,11 @@ def main():
     except Exception as e: print('scorecard search failed:', e); raw_card = None
     card, why = check_card(raw_card, n, sel['par'], line_yds)
     print('scorecard:', 'used ' + str(card['source']) if card else 'not used — ' + why)
+    if raw_card and raw_card.get('found'):   # what Claude found, for checking a rejection
+        print('  found:', raw_card.get('source_url'), '| pars', [h.get('par') for h in raw_card.get('holes') or []],
+              '|', ', '.join(f"{t.get('name')} {sum(t.get('yards') or [])}" for t in raw_card.get('tees') or []))
+        print('  map hole-line yards:', [round(y) for y in line_yds])
+        if not card: why += f" (card found at {raw_card.get('source_url')})"
     holes_cfg = []
     for i in range(n):
         osm_par = sel['par'][i]; ch = card['holes'][i] if card else {}

@@ -294,6 +294,11 @@ for num in range(1, NH + 1):
     ux, uy = aim; L = math.hypot(ux, uy); ux /= L; uy /= L
     total = sum(math.dist(hxy[k], hxy[k + 1]) for k in range(len(hxy) - 1))
     other_tees = [Point(HOLES[m]['pts'][0][1], HOLES[m]['pts'][0][0]) for m in HOLES if m != num]
+    def tee_leg(m):   # a hole's tee-shot line in this frame: from 80 m behind its start to its first aiming point
+        q = [F.xy(p) for p in HOLES[m]['pts']]; a = next((v for v in q[1:] if math.dist(v, q[0]) >= 50), q[-1])
+        L_ = math.dist(a, q[0]) or 1; u = ((a[0] - q[0][0]) / L_, (a[1] - q[0][1]) / L_)
+        return LineString([(q[0][0] - u[0] * 80, q[0][1] - u[1] * 80), a])
+    legs = {m: tee_leg(m) for m in HOLES}
     cands = []
     for p in polys:
         if p['k'] != 'tee': continue
@@ -304,6 +309,8 @@ for num in range(1, NH + 1):
         # a box sitting at another hole's start belongs to that hole
         mine = math.hypot(c.x, c.y)
         if any(math.dist(F.xy((o.y, o.x)), (c.x, c.y)) < min(40, mine) for o in other_tees): continue
+        # a box lined up with another hole's tee shot is that hole's
+        if min(legs[m].distance(c) for m in HOLES if m != num) < legs[num].distance(c) - 2: continue
         x0, y0, x1, y1 = TP.bounds
         for xx in np.arange(x0 + 0.5, x1, 1.0):
             for yy in np.arange(y0 + 0.5, y1, 1.0):
@@ -313,8 +320,13 @@ for num in range(1, NH + 1):
     yds = dict(card.get('yds') or {})
     if any(yds.get(k) is None for k in TEESETS):
         # no scorecard yardage: spread the four sets over this hole's own tee boxes, longest to shortest
-        cy = [path_yards((xx, yy), hxy, gxy) for xx, yy, _ in cands] or [path_yards(hxy[0], hxy, gxy)]
-        hi, lo = max(cy), min(cy)
+        cy = sorted({round(path_yards((xx, yy), hxy, gxy)) for xx, yy, _ in cands}) or [round(path_yards(hxy[0], hxy, gxy))]
+        # one run of boxes: walk back from the front tee and stop at the first gap over 70 yd
+        run_ = [cy[0]]
+        for y in cy[1:]:
+            if y - run_[-1] > 70: break
+            run_.append(y)
+        cy = run_; hi, lo = max(cy), min(cy)
         if hi - lo < 15: lo = hi * 0.82
         for i, k in enumerate(TEESETS):   # even steps, each moved to the nearest real tee box
             if yds.get(k) is None: want = hi - (hi - lo) * i / 3; yds[k] = round(min(cy, key=lambda y: abs(y - want)))
