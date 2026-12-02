@@ -58,11 +58,13 @@ You need a Google account and the [Firebase CLI](https://firebase.google.com/doc
 
 `.github/workflows/deploy.yml` deploys Hosting, rules and functions on every push to `main`, and posts a preview URL on pull requests. To enable it:
 
-1. In Google Cloud console → *IAM & Admin → Service accounts*, create a service account in the project. Give it these roles: **Firebase Admin**, **Cloud Functions Admin**, **Service Account User**, **Secret Manager Viewer**, **Cloud Scheduler Admin** and **Artifact Registry Administrator**. Then create a JSON key for it.
+1. In Google Cloud console → *IAM & Admin → Service accounts*, create a service account in the project. Give it these roles: **Firebase Admin**, **Cloud Functions Admin**, **Service Account User**, **Secret Manager Admin**, **Cloud Scheduler Admin**, **Artifact Registry Administrator**, **Cloud Build Editor** and **Service Usage Admin**. Then create a JSON key for it.
    (Or run `firebase init hosting:github`, which creates a Hosting-only account and secret for you. You'd still need to add the extra roles for functions.)
 2. In this GitHub repo → *Settings → Secrets and variables → Actions*:
    - secret `FIREBASE_SERVICE_ACCOUNT` = the whole JSON key
    - variable `FIREBASE_PROJECT_ID` = your project ID
+3. Store the Anthropic key in Google Cloud console → *Security → Secret Manager → Create secret*, named `ANTHROPIC_API_KEY`.
+4. Run the workflow: *Actions → Deploy to Firebase → Run workflow*, or push to `main`.
 
 ## Run locally
 
