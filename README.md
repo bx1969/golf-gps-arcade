@@ -85,17 +85,15 @@ Requested courses are built automatically (below). To add one by hand: put the c
 
 1. Someone taps **Request** in Find a Course (or types a course into the request form). That writes `requests/{uid}`.
 2. The `courseRequested` function checks it: already on the site → *Added*; fewer than 9 greens mapped → *Not enough map data*; a typed name it can't find in the search index stays *Requested* with a note. Otherwise it queues `builds/{osmId}` (ten people asking for one course share one build) and starts it through GitHub's `repository_dispatch`. At most 6 builds start a day; the hourly `buildQueue` function starts the rest.
-3. `build-course.yml` runs `tools/course-builder/auto_build.py`: it picks the holes from OSM, finds the lidar, asks Claude (with web search) for the official scorecard and only uses it if it matches the map, builds the package, and opens a pull request with a summary. The QA overlays are an artifact of the run, and the pull request gets a preview channel.
+3. `build-course.yml` runs `tools/course-builder/auto_build.py`: it picks the holes from OSM, finds the lidar, asks Claude (with web search) for the official scorecard and only uses it if it matches the map, builds the package, publishes a preview channel and opens a pull request with a summary and the preview link. The QA overlays are an artifact of the run. The pull request is opened by github-actions[bot] and mentions the repo owner, so GitHub notifies you (email, and the GitHub app if you use it). A course that can't be built, or a build that fails, opens an issue instead.
 4. You check it and merge. `deploy.yml` puts it live and marks every request for it *Added*.
 
 The request list in the app shows each step. To build a course by hand, run **Actions → Build a requested course → Run workflow** with its OSM id from `us-courses.json`. To retry a build that failed, delete its `builds/{osmId}` doc and request it again.
 
 **One-time setup**
 
-- Create a fine-grained GitHub token for this repository with **Contents: read and write** and **Pull requests: read and write**. (The workflow's own `GITHUB_TOKEN` can't be used: GitHub doesn't run other workflows on what it pushes, so pull requests would get no preview.)
-- Store the token in both places that use it, under the same name:
-  - GitHub repo → *Settings → Secrets and variables → Actions* → secret `COURSE_BOT_TOKEN`
-  - `firebase functions:secrets:set COURSE_BOT_TOKEN`. Do this **before** deploying these functions; the deploy fails while the secret is missing.
+- Create a fine-grained GitHub token for this repository with **Contents: read and write** and **Pull requests: read and write**, and store it in Secret Manager as `COURSE_BOT_TOKEN` (or `firebase functions:secrets:set COURSE_BOT_TOKEN`). The functions use it to start builds. Do this **before** deploying them; the deploy fails while the secret is missing.
+- In the GitHub repo, turn on *Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests*, so the build can open its pull requests.
 - The scorecard search uses the `ANTHROPIC_API_KEY` from Secret Manager (or a GitHub secret of that name, if you add one). Without a key, courses are still built and the tee sets come from the mapped tee boxes.
 - The first deploy of a Firestore-triggered function sets up Eventarc permissions. If the deploy from GitHub fails on an IAM error, run `firebase deploy --only functions` once from your own signed-in machine, or give the deploy service account **Project IAM Admin**.
 
