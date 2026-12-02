@@ -9,10 +9,11 @@ public/                 the site (Firebase Hosting serves this folder as-is)
   index.html            the whole app
   firebase-shim.js      gives the app the storage / user / AI API it had as an artifact, backed by Firebase
   data/*.json           course packages (one per course) + us-courses.json search index
-  data/photo/           aerial photos per hole (Augusta, Pebble Beach)
+  data/photo/           aerial photos per hole (Augusta, Pebble Beach, TPC Sawgrass)
   img/                  course card and hero images
   mp/                   MediaPipe Pose (on-device swing tracking), from @mediapipe/pose 0.5.1675469404
 functions/              Cloud Functions: hourly course weather, and the Claude call that reads pin sheets
+tools/course-builder/   scripts that build a course package from OSM, USGS lidar and NAIP (not deployed)
 firestore.rules         who can read and write what
 firebase.json           Hosting, Firestore, Functions and emulator config
 .github/workflows/      deploys on every push to main, preview channels for pull requests
@@ -77,4 +78,19 @@ Open http://localhost:5000. On `localhost` the page talks to the Auth, Firestore
 
 ## Adding a course
 
-Put the course package in `public/data/<id>.json`. Put its card image in `public/img/<id>.jpg` and any hole photos in `public/data/photo/<id>-<hole>.jpg`. Add an entry to the `COURSES` array near the top of the first `<script>` in `index.html`, and add its centre to `COURSES` in `functions/index.js` so it gets live weather.
+Put the course package in `public/data/<id>.json`. Put its card image in `public/img/<id>.jpg` and any hole photos in `public/data/photo/<id>-<hole>.jpg`. Add an entry to the `COURSES` array near the top of the first `<script>` in `index.html`, and add its centre to `COURSES` in `functions/index.js` so it gets live weather. Add its id to `COURSE_IMG` in `index.html` if it has a card image.
+
+### Building a package
+
+`tools/course-builder/` holds the scripts used for TPC Sawgrass. They need Python 3 with `numpy scipy opencv-python pillow pyproj shapely tifffile`. Work in a scratch folder outside the repo, with the course's lat/lon box (`LA0 LA1 LO0 LO1`, the course plus about 400 m):
+
+```sh
+python3 fetch_osm.py raw/tiles LA0 LA1 LO0 LO1          # OpenStreetMap, from api.openstreetmap.org
+python3 osm_merge.py raw/tiles raw/osm.json
+python3 fetch_dem.py raw/dem PROJECT LA0 LA1 LO0 LO1     # USGS 3DEP 1 m DEM; PROJECT is the lidar project name (TNM lists it)
+python3 fetch_naip.py raw/naip 0.5 LA0 LA1 LO0 LO1       # NAIP aerial (R, G, B, near-infrared)
+python3 build_course.py <id>.config.json                 # writes the package and the hole photos
+python3 qa_render.py out/<id>.json out/photo qa          # outlines, tees and trees drawn over each hole photo
+```
+
+The config (see `tpc-sawgrass.config.json`) names the OSM `leisure=golf_course` relation, the prefix of the course's `golf=hole` names, the lidar project and dates, and the scorecard: par, handicap and the yardage of the four tee sets (back, middle, forward, short). The builder puts each tee set in the mapped tee box whose measured yardage matches the card, and on the hole line (on dry ground) when no box does, so the tee totals are measured and can differ slightly from the card. A green whose outline runs onto steep lidar is flagged `mismatch`, which shows the warning in the app.

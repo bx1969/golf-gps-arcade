@@ -22,6 +22,7 @@ const COURSES = [
   { id: 'memorial-park', lat: 29.7705, lon: -95.4345 },
   { id: 'augusta-national', lat: 33.5030, lon: -82.0230 },
   { id: 'pebble-beach', lat: 36.5680, lon: -121.9480 },
+  { id: 'tpc-sawgrass', lat: 30.1975, lon: -81.3935 },
 ];
 
 exports.weatherHourly = onSchedule({ schedule: 'every 60 minutes', region: REGION, timeoutSeconds: 120 }, async () => {

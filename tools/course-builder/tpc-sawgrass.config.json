@@ -1,0 +1,219 @@
+{
+ "id": "tpc-sawgrass",
+ "club": "TPC Sawgrass",
+ "course": "Stadium Course",
+ "osm": "raw/osm.json",
+ "dem": "raw/dem.npz",
+ "naip": "raw/naip.npz",
+ "club_relation": "1783123",
+ "hole_prefix": "Stadium ",
+ "lidar": {
+  "project": "FL_Peninsular_FDEM_2018_D19_DRRA",
+  "from": "2018-11",
+  "to": "2019-03"
+ },
+ "out_json": "out/tpc-sawgrass.json",
+ "photo_dir": "out/photo",
+ "scorecard": [
+  {
+   "par": 4,
+   "hcp": 11,
+   "name": null,
+   "yds": {
+    "back": 424,
+    "middle": 394,
+    "forward": 360,
+    "short": 292
+   }
+  },
+  {
+   "par": 5,
+   "hcp": 15,
+   "name": null,
+   "yds": {
+    "back": 555,
+    "middle": 507,
+    "forward": 469,
+    "short": 381
+   }
+  },
+  {
+   "par": 3,
+   "hcp": 17,
+   "name": null,
+   "yds": {
+    "back": 182,
+    "middle": 160,
+    "forward": 134,
+    "short": 97
+   }
+  },
+  {
+   "par": 4,
+   "hcp": 9,
+   "name": null,
+   "yds": {
+    "back": 387,
+    "middle": 359,
+    "forward": 324,
+    "short": 263
+   }
+  },
+  {
+   "par": 4,
+   "hcp": 3,
+   "name": null,
+   "yds": {
+    "back": 469,
+    "middle": 446,
+    "forward": 422,
+    "short": 360
+   }
+  },
+  {
+   "par": 4,
+   "hcp": 13,
+   "name": null,
+   "yds": {
+    "back": 413,
+    "middle": 360,
+    "forward": 333,
+    "short": 269
+   }
+  },
+  {
+   "par": 4,
+   "hcp": 1,
+   "name": null,
+   "yds": {
+    "back": 450,
+    "middle": 407,
+    "forward": 382,
+    "short": 329
+   }
+  },
+  {
+   "par": 3,
+   "hcp": 7,
+   "name": null,
+   "yds": {
+    "back": 236,
+    "middle": 195,
+    "forward": 168,
+    "short": 121
+   }
+  },
+  {
+   "par": 5,
+   "hcp": 5,
+   "name": null,
+   "yds": {
+    "back": 601,
+    "middle": 546,
+    "forward": 522,
+    "short": 453
+   }
+  },
+  {
+   "par": 4,
+   "hcp": 12,
+   "name": null,
+   "yds": {
+    "back": 419,
+    "middle": 392,
+    "forward": 351,
+    "short": 247
+   }
+  },
+  {
+   "par": 5,
+   "hcp": 8,
+   "name": null,
+   "yds": {
+    "back": 573,
+    "middle": 519,
+    "forward": 469,
+    "short": 395
+   }
+  },
+  {
+   "par": 4,
+   "hcp": 16,
+   "name": null,
+   "yds": {
+    "back": 365,
+    "middle": 332,
+    "forward": 296,
+    "short": 243
+   }
+  },
+  {
+   "par": 3,
+   "hcp": 18,
+   "name": null,
+   "yds": {
+    "back": 183,
+    "middle": 156,
+    "forward": 141,
+    "short": 109
+   }
+  },
+  {
+   "par": 4,
+   "hcp": 4,
+   "name": null,
+   "yds": {
+    "back": 485,
+    "middle": 436,
+    "forward": 377,
+    "short": 334
+   }
+  },
+  {
+   "par": 4,
+   "hcp": 6,
+   "name": null,
+   "yds": {
+    "back": 470,
+    "middle": 421,
+    "forward": 366,
+    "short": 288
+   }
+  },
+  {
+   "par": 5,
+   "hcp": 10,
+   "name": null,
+   "yds": {
+    "back": 537,
+    "middle": 486,
+    "forward": 470,
+    "short": 410
+   }
+  },
+  {
+   "par": 3,
+   "hcp": 14,
+   "name": null,
+   "yds": {
+    "back": 141,
+    "middle": 128,
+    "forward": 115,
+    "short": 92
+   }
+  },
+  {
+   "par": 4,
+   "hcp": 2,
+   "name": null,
+   "yds": {
+    "back": 462,
+    "middle": 426,
+    "forward": 387,
+    "short": 336
+   }
+  }
+ ],
+ "scorecard_source": "TPC Sawgrass official scorecard (tpc.com, 2025): THE PLAYERS / Blue / White / Green tees",
+ "utm_epsg": 26917
+}
