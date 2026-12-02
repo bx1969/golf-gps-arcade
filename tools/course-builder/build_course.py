@@ -117,17 +117,25 @@ for wid, w in WAYS.items():
         if p2: lines.append({'kind': 'bridge', 'pts': p2, 'tags': t, 'w': 3.6 if t.get('highway') in ('path', 'footway', 'cycleway', 'track') else ROAD_W.get(t['highway'], 4.5)})
 
 # club property (bounds): outer rings of the course's leisure=golf_course relation
-club = RELS[CFG['club_relation']]
-BOUND_RINGS = assemble_rings([m[1] for m in club['members'] if m[0] == 'way' and m[2] == 'outer'])
+if CFG.get('club_relation'):
+    club = RELS[CFG['club_relation']]
+    BOUND_RINGS = assemble_rings([m[1] for m in club['members'] if m[0] == 'way' and m[2] == 'outer'])
+else:   # the course is a single closed way
+    BOUND_RINGS = [r for r in [way_ll(CFG['club_way'])] if r]
 print('features', len(polys), 'lines', len(lines), 'bound rings', len(BOUND_RINGS))
 
 # hole lines
 HOLES = {}
-for wid, w in WAYS.items():
-    t = w['tags']
-    if t.get('golf') == 'hole' and t.get('name', '').startswith(CFG['hole_prefix']):
-        HOLES[int(t['ref'])] = {'pts': way_ll(wid), 'tags': t, 'id': wid}
-assert sorted(HOLES) == list(range(1, 19)), sorted(HOLES)
+if CFG.get('hole_ways'):            # {hole number: OSM way id}, chosen by auto_build.py
+    for n, wid in CFG['hole_ways'].items(): HOLES[int(n)] = {'pts': way_ll(str(wid)), 'tags': WAYS[str(wid)]['tags'], 'id': str(wid)}
+else:                               # every golf=hole whose name starts with the prefix, numbered by ref
+    for wid, w in WAYS.items():
+        t = w['tags']
+        if t.get('golf') == 'hole' and t.get('name', '').startswith(CFG['hole_prefix']):
+            HOLES[int(t['ref'])] = {'pts': way_ll(wid), 'tags': t, 'id': wid}
+NH = len(HOLES)
+assert sorted(HOLES) == list(range(1, NH + 1)) and NH in (9, 18), sorted(HOLES)
+REPORT = {'notes': [], 'greens': {}, 'synth_fairways': [], 'line_tees': []}
 
 # ------------------------------------------------------------------ helpers in metres
 class Frame:
@@ -271,7 +279,7 @@ TEESETS = ['back', 'middle', 'forward', 'short']
 course_tot = {k: 0 for k in TEESETS}
 os.makedirs(PHOTO_DIR, exist_ok=True)
 holes_out, green_flags = [], 0
-for num in range(1, 19):
+for num in range(1, NH + 1):
     H = HOLES[num]; hl = H['pts']; card = CFG['scorecard'][num - 1]
     F = Frame(hl[0][0], hl[0][1])
     hxy = [F.xy(p) for p in hl]
@@ -302,8 +310,16 @@ for num in range(1, 19):
                 pt = Point(xx, yy)
                 if TP.contains(pt): cands.append((xx, yy, TP.exterior.distance(pt)))
     tees = {}
+    yds = dict(card.get('yds') or {})
+    if any(yds.get(k) is None for k in TEESETS):
+        # no scorecard yardage: spread the four sets over this hole's own tee boxes, longest to shortest
+        cy = [path_yards((xx, yy), hxy, gxy) for xx, yy, _ in cands] or [path_yards(hxy[0], hxy, gxy)]
+        hi, lo = max(cy), min(cy)
+        if hi - lo < 15: lo = hi * 0.82
+        for i, k in enumerate(TEESETS):   # even steps, each moved to the nearest real tee box
+            if yds.get(k) is None: want = hi - (hi - lo) * i / 3; yds[k] = round(min(cy, key=lambda y: abs(y - want)))
     for k in TEESETS:
-        target = card['yds'][k]
+        target = yds[k]
         best = None
         for xx, yy, inset in cands:
             y = path_yards((xx, yy), hxy, gxy)
@@ -332,6 +348,7 @@ for num in range(1, 19):
                 xx, yy = spot
             y = path_yards((xx, yy), hxy, gxy)
             print(f'  hole {num} {k}: no tee box within 12 yd of {target} (best {None if best is None else round(best[3])}), placed on the line')
+            REPORT['line_tees'].append(f'{num} {k}')
             best = (0, xx, yy, y)
         tees[k] = F.ll(best[1], best[2]) + [int(round(best[3]))]
         course_tot[k] += tees[k][2]
@@ -363,6 +380,7 @@ for num in range(1, 19):
     ratio = round(float((slope[inside] > 0.08).mean()) / 0.15, 2) if inside.sum() > 20 else 0.0
     flag = 'ok' if ratio < 0.8 else ('check' if ratio <= 1.0 else 'mismatch')
     if flag == 'mismatch': green_flags += 1
+    REPORT['greens'][num] = [ratio, flag]
 
     # ---- canopy (4 m cells) and lone trees
     tw, th = int(Wm // 4), int(Hm // 4)
@@ -429,6 +447,7 @@ for num in range(1, 19):
                     g = g.simplify(0.3)
                     feats.append({'k': 'fairway', 'pts': [llpt(F.ll(x, y)) for x, y in g.exterior.coords], 'synth': 1})
             print(f'  hole {num}: fairway synthesised (mapped fairway covers {covered:.0%} of the line)')
+            REPORT['synth_fairways'].append(num)
     feats.append({'k': 'hole', 'pts': [llpt(q) for q in hl]})
     roads = [{'w': ln['w'], 'pts': [llpt(q) for q in ln['pts']]} for ln in lines if ln['kind'] == 'road' and any_in(ln['pts'], bb)]
     waterways = [{'k': ln['tags']['waterway'], 'pts': [llpt(q) for q in ln['pts']]} for ln in lines if ln['kind'] == 'waterway' and any_in(ln['pts'], bb)]
@@ -451,9 +470,19 @@ for num in range(1, 19):
                       'photo': {'src': f"data/photo/{CFG['id']}-{num}.jpg", 'bbox': bb}})
     print(f"#{num} par{card['par']} dem {dw}x{dh} green n{n} trees {tw}x{th} ({sum(r.count('T') for r in rows)} T) lone {len(lone)} "
           f"feats {len(feats)} roads {len(roads)} houses {len(houses)} ww {len(waterways)} br {len(bridges)} bounds {len(bounds)} "
-          f"tees {[(k, v[2], card['yds'][k]) for k, v in tees.items()]} green {ratio} {flag}")
+          f"tees {[(k, v[2], yds[k]) for k, v in tees.items()]} green {ratio} {flag}")
 
 pkg = {'id': CFG['id'], 'club': CFG['club'], 'course': CFG['course'], 'holes': holes_out,
        'teeTotals': course_tot, 'lidar': CFG['lidar'], 'greenFlags': green_flags}
 json.dump(pkg, open(OUT_JSON, 'w'), separators=(',', ':'))
+
+# course card: a 3:1 aerial strip around the last green (or the spot the config names)
+if CFG.get('card_out'):
+    last = holes_out[-1]; gb = last['green']['bbox']
+    cl = CFG.get('card') or {'lat': (gb[1] + gb[3]) / 2, 'lon': (gb[0] + gb[2]) / 2, 'w_m': 420}
+    Fc = Frame(cl['lat'], cl['lon']); a, b = Fc.ll(-cl['w_m'] / 2, -cl['w_m'] / 6), Fc.ll(cl['w_m'] / 2, cl['w_m'] / 6)
+    Image.fromarray(naip_rgb([a[1], a[0], b[1], b[0]], 928, 309)).save(CFG['card_out'], quality=86)
+if CFG.get('report'):
+    REPORT.update({'teeTotals': course_tot, 'greenFlags': green_flags, 'holes': NH, 'par': sum(h['par'] for h in holes_out)})
+    json.dump(REPORT, open(CFG['report'], 'w'), indent=1)
 print('teeTotals', course_tot, 'greenFlags', green_flags, 'size', os.path.getsize(OUT_JSON))

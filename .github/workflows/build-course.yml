@@ -1,0 +1,103 @@
+name: Build a requested course
+
+# Started by the buildQueue / courseRequested Cloud Functions (repository_dispatch) when someone requests a course,
+# or by hand from the Actions tab. Builds the course package with tools/course-builder/auto_build.py and opens a
+# pull request with it; the pull request gets a preview channel from deploy.yml, and merging it puts the course live.
+# Progress is written to Firestore builds/{osm}, which the app shows on the request.
+on:
+  repository_dispatch:
+    types: [build-course]
+  workflow_dispatch:
+    inputs:
+      osm: { description: 'OSM id of the course, as in data/us-courses.json (r123 or w123)', required: true }
+      name: { description: 'Course name', required: true }
+      city: { description: 'Town', required: false, default: '' }
+      state: { description: 'State (two letters)', required: false, default: '' }
+      which: { description: 'Which course, at a club with several (e.g. Stadium)', required: false, default: '' }
+
+concurrency: { group: build-course, cancel-in-progress: false }   # one build at a time; the rest wait their turn
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: { contents: read }
+    env:
+      OSM: ${{ github.event.client_payload.osm || inputs.osm }}
+      NAME: ${{ github.event.client_payload.name || inputs.name }}
+      CITY: ${{ github.event.client_payload.city || inputs.city }}
+      STATE: ${{ github.event.client_payload.state || inputs.state }}
+      WHICH: ${{ github.event.client_payload.which || inputs.which }}
+      HOLES: ${{ github.event.client_payload.holes || '' }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+    steps:
+      - name: Check the request
+        run: |
+          [[ "$OSM" =~ ^[rw][0-9]{1,12}$ ]] || { echo "bad OSM id: $OSM"; exit 1; }
+          [[ -z "$HOLES" || "$HOLES" =~ ^[0-9]{1,2}$ ]] || { echo "bad holes: $HOLES"; exit 1; }
+      - uses: actions/checkout@v4
+        with: { token: '${{ secrets.COURSE_BOT_TOKEN }}' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy scipy opencv-python-headless pillow pyproj shapely tifffile
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+        working-directory: functions
+      - name: Credentials
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ANTHROPIC_SECRET: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+          # the Anthropic key for the scorecard search: a GitHub secret if there is one, else the one the functions use
+          KEY="$ANTHROPIC_SECRET"
+          if [ -z "$KEY" ]; then
+            gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+            KEY=$(gcloud secrets versions access latest --secret=ANTHROPIC_API_KEY --project "$FIREBASE_PROJECT_ID" 2>/dev/null || true)
+          fi
+          if [ -n "$KEY" ]; then echo "::add-mask::$KEY"; echo "ANTHROPIC_API_KEY=$KEY" >> "$GITHUB_ENV"; else echo "No Anthropic key: building without a scorecard"; fi
+      - run: node tools/course-builder/status.js set "$OSM" building
+      - name: Build
+        run: python tools/course-builder/auto_build.py --osm "$OSM" --name "$NAME" --city "$CITY" --state "$STATE" --which "$WHICH" ${HOLES:+--holes "$HOLES"} --repo . --work "$RUNNER_TEMP/work"
+      - name: Result
+        id: res
+        run: |
+          R="$RUNNER_TEMP/work/result.json"
+          echo "status=$(jq -r .status "$R")" >> "$GITHUB_OUTPUT"
+          echo "id=$(jq -r '.id // ""' "$R")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.res.outputs.status == 'ok'
+        with: { name: 'qa-${{ steps.res.outputs.id }}', path: '${{ runner.temp }}/work/qa', retention-days: 30 }
+      - name: Open the pull request
+        if: steps.res.outputs.status == 'ok'
+        env:
+          GH_TOKEN: ${{ secrets.COURSE_BOT_TOKEN }}
+          ID: ${{ steps.res.outputs.id }}
+        run: |
+          R="$RUNNER_TEMP/work/result.json"; BR="course/$ID"; RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          git config user.name "course-builder"; git config user.email "course-builder@users.noreply.github.com"
+          git checkout -B "$BR"
+          git add public/data public/img
+          git commit -q -m "Add $(jq -r .label "$R") (built from request)" -m "Built by $RUN"
+          git push -f origin "$BR"
+          BODY=$(jq -r .summary "$R"; printf '\n\n**Check before merging:** the QA overlays (outlines, tees, trees over each hole photo) are the `qa-%s` artifact of [the build run](%s), and the preview channel link appears below once it deploys. Merging puts the course live and marks the requests as added.\n' "$ID" "$RUN")
+          PR=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=${GITHUB_REPOSITORY_OWNER}:$BR&state=open" --jq '.[0].html_url // empty')
+          if [ -z "$PR" ]; then
+            PR=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="Add $(jq -r .label "$R")" -f head="$BR" -f base=main -f body="$BODY" --jq .html_url)
+          fi
+          node tools/course-builder/status.js set "$OSM" review "" "$ID" "$PR"
+          echo "Pull request: $PR" >> "$GITHUB_STEP_SUMMARY"
+      - name: Not enough data
+        if: steps.res.outputs.status == 'no_data'
+        run: |
+          REASON=$(jq -r .reason "$RUNNER_TEMP/work/result.json")
+          node tools/course-builder/status.js set "$OSM" no_data "$REASON"
+          echo "Not built: $REASON" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report a failure
+        if: failure()
+        run: |
+          R="$RUNNER_TEMP/work/result.json"
+          REASON=$( [ -f "$R" ] && jq -r '.reason // "build failed"' "$R" || echo "build failed")
+          node tools/course-builder/status.js set "$OSM" failed "$REASON" || true
