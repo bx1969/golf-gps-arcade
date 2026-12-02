@@ -38,9 +38,9 @@ You need a Google account and the [Firebase CLI](https://firebase.google.com/doc
 1. **Create the project.** Go to [console.firebase.google.com](https://console.firebase.google.com), click *Add project* and give it an ID. `.firebaserc` uses `golf-gps-arcade`; change it if your ID is different.
 2. **Upgrade to the Blaze plan.** Cloud Functions and scheduled jobs need it. At this app's size, usage should stay inside the free allowance.
 3. **Turn on the services:**
-   - *Build → Authentication → Get started → Sign-in method → Anonymous → Enable*
-   - *Build → Firestore Database → Create database* (production mode; pick a region such as `nam5` or `us-central1`)
-   - *Build → Hosting → Get started* (you can skip the CLI steps it shows)
+   - *Security → Authentication → Get started → Sign-in method → Anonymous → Enable → Save*
+   - *Databases & Storage → Firestore → Add database*: Standard edition, Database ID `(default)`, location `nam5 (United States)`, production mode
+   - Hosting needs no console step; the first `firebase deploy` creates the site
 4. **Add the Anthropic API key** (only needed for reading pin sheets from a photo):
    ```sh
    firebase login
