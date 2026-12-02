@@ -1,0 +1,30 @@
+rules_version = '2';
+// Same access as the artifact had:
+//   reports/{uid}, requests/{uid}  - everyone signed in can read the shared list; each person writes only their own doc
+//   weather/{course}               - read-only for the app; written by the weatherHourly function (admin SDK)
+//   data/users/{uid}/{doc}         - each person's own settings (bag, swing, look, pin sheets), private to them
+// Every visitor is signed in anonymously by public/firebase-shim.js.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+
+    match /reports/{uid} {
+      allow read: if signedIn();
+      allow write: if isSelf(uid) && request.resource.data.keys().hasOnly(['items'])
+                   && request.resource.data.items is list && request.resource.data.items.size() <= 200;
+    }
+    match /requests/{uid} {
+      allow read: if signedIn();
+      allow write: if isSelf(uid) && request.resource.data.keys().hasOnly(['items'])
+                   && request.resource.data.items is list && request.resource.data.items.size() <= 50;
+    }
+    match /weather/{course} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /data/users/{uid}/{doc} {
+      allow read, write: if isSelf(uid);
+    }
+  }
+}
