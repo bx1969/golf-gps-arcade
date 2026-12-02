@@ -36,7 +36,13 @@ jobs:
           [[ "$OSM" =~ ^[rw][0-9]{1,12}$ ]] || { echo "bad OSM id: $OSM"; exit 1; }
           [[ -z "$HOLES" || "$HOLES" =~ ^[0-9]{1,2}$ ]] || { echo "bad holes: $HOLES"; exit 1; }
       - uses: actions/checkout@v4
-        with: { token: '${{ secrets.COURSE_BOT_TOKEN }}' }
+        with: { persist-credentials: false }
+      - name: Check the course-builder token
+        env: { GH_TOKEN: '${{ secrets.COURSE_BOT_TOKEN }}' }
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY" --jq .full_name > /dev/null 2>&1 || {
+            echo "::error::The COURSE_BOT_TOKEN Actions secret is missing or GitHub rejects it. Re-paste it under Settings > Secrets and variables > Actions (copy it from Secret Manager, which has the working copy)."
+            echo "The COURSE_BOT_TOKEN secret in GitHub is missing or rejected" > "$RUNNER_TEMP/early-failure"; exit 1; }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install numpy scipy opencv-python-headless pillow pyproj shapely tifffile
@@ -78,6 +84,7 @@ jobs:
         run: |
           R="$RUNNER_TEMP/work/result.json"; BR="course/$ID"; RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           git config user.name "course-builder"; git config user.email "course-builder@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git checkout -B "$BR"
           git add public/data public/img
           git commit -q -m "Add $(jq -r .label "$R") (built from request)" -m "Built by $RUN"
@@ -97,7 +104,15 @@ jobs:
           echo "Not built: $REASON" >> "$GITHUB_STEP_SUMMARY"
       - name: Report a failure
         if: failure()
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
+          # works however early the run broke: installs what status.js needs if the steps above didn't get that far
+          [ -f "$RUNNER_TEMP/sa.json" ] || printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          [ -d functions/node_modules ] || (cd functions && (npm ci || npm install)) > /dev/null 2>&1
           R="$RUNNER_TEMP/work/result.json"
-          REASON=$( [ -f "$R" ] && jq -r '.reason // "build failed"' "$R" || echo "build failed")
+          if [ -f "$R" ]; then REASON=$(jq -r '.reason // "build failed"' "$R")
+          elif [ -f "$RUNNER_TEMP/early-failure" ]; then REASON=$(cat "$RUNNER_TEMP/early-failure")
+          else REASON="build failed"; fi
           node tools/course-builder/status.js set "$OSM" failed "$REASON" || true
