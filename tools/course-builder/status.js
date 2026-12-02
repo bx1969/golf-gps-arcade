@@ -20,8 +20,26 @@ const db = getFirestore();
     await setBuild(db, a, patch);
     console.log('build', a, '->', b);
   } else if (cmd === 'mark-live') {
-    const live = new Set(require(path.resolve(a)).map(c => c.id));
+    const courses = require(path.resolve(a)), live = new Set(courses.map(c => c.id));
     const snap = await db.collection('builds').where('status', '==', 'review').get();
     for (const d of snap.docs) if (live.has(d.get('courseId'))) { await setBuild(db, d.id, { status: 'live' }); console.log('live:', d.id, d.get('courseId')); }
+    // any other open request for a course that's on the site (made before builds were automatic, or added by hand)
+    const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const builtFor = it => {
+      const here = courses.filter(c => it.osm ? c.osm === it.osm : norm(c.club || c.label) === norm(it.name));
+      return here.find(c => !it.which || norm(c.course).includes(norm(it.which)) || norm(it.which).includes(norm(c.course)));
+    };
+    for (const d of (await db.collection('requests').get()).docs) {
+      await db.runTransaction(async tx => {
+        const s = await tx.get(d.ref); let n = 0;
+        const items = (s.data().items || []).map(it => {
+          const c = ['new', 'building', undefined].includes(it.status) && builtFor(it);
+          if (!c) return it;
+          n++; console.log('added:', it.name, '->', c.id);
+          return { ...it, status: 'added', statusNote: '', courseId: c.id };
+        });
+        if (n) tx.set(d.ref, { items });
+      });
+    }
   } else throw new Error('usage: status.js set <osm> <status> [reason] [courseId] [prUrl] | mark-live <courses.json>');
 })().catch(e => { console.error(e.message); process.exit(1); });
