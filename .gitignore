@@ -10,3 +10,4 @@ ui-debug.log*
 functions/.secret.local
 *.local
 .DS_Store
+__pycache__/
