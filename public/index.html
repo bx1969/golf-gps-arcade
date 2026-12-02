@@ -155,7 +155,7 @@
   .req { display: flex; justify-content: space-between; gap: 10px; align-items: center; background: rgba(255,255,255,0.05); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
   .req .rn { font-weight: 600; } .req .rl { color: #9fb8a4; font-size: 12.5px; }
   .pill { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 99px; white-space: nowrap; background: rgba(255,255,255,0.14); color: #dfe9e0; }
-  .pill.building { background: #2f6fb0; color: #fff; } .pill.added { background: #3c9a57; color: #fff; } .pill.no_data { background: #8a4b3a; color: #fff; }
+  .pill.building { background: #2f6fb0; color: #fff; } .pill.added { background: #3c9a57; color: #fff; } .pill.failed { background: #8a4b3a; color: #fff; } .pill.no_data { background: #8a4b3a; color: #fff; }
   .empty { color: #8fa894; font-size: 13.5px; padding: 6px 2px; }
   #btnHome { }
   .tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; margin: 0 -18px 4px; padding: 10px 18px; background: rgba(16,36,26,0.94); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-bottom: 1px solid rgba(255,255,255,0.1); }
@@ -441,7 +441,9 @@
 <div id="card"><div class="inner panel"><h2 id="cardTitle"></h2><p id="cardText"></p><div id="scorecard"></div><button id="cardBtn">Replay hole</button> <button id="cardNext" style="background:#e8b923;color:#1d1a0c;font-weight:800;border:none">Next hole ▶</button></div></div>
 
 <script>
-const COURSES = [{"id": "hearthstone-jackrabbit", "label": "Hearthstone CC \u00b7 Jackrabbit", "file": "data/hearthstone-jackrabbit.json", "club": "Hearthstone CC", "course": "Jackrabbit", "holes": 9, "par": 36, "lidar": {"from": "2024-02", "project": "TX_Houston_B24", "to": "2025-01"}, "greenFlags": 0, "teeTotals": {"back": 3359, "middle": 3183, "forward": 2929, "short": 2772}, "loc": "Houston, TX", "osm": "r2728576", "blurb": "Jackrabbit nine at Hearthstone Country Club"}, {"id": "high-meadow-ranch", "label": "High Meadow Ranch", "file": "data/high-meadow-ranch.json", "club": "High Meadow Ranch", "course": "", "holes": 18, "par": 72, "lidar": {"from": "2024-02", "project": "TX_Houston_B24", "to": "2025-01"}, "greenFlags": 0, "teeTotals": {"back": 7277, "middle": 6805, "forward": 6197, "short": 5513}, "loc": "Magnolia, TX", "osm": "r6545607", "blurb": "Tree-lined 18 north of Houston"}, {"id": "jersey-meadow", "label": "Jersey Meadow", "file": "data/jersey-meadow.json", "club": "Jersey Meadow", "course": "", "holes": 18, "par": 70, "lidar": {"from": "2024-02", "project": "TX_Houston_B24", "to": "2025-01"}, "greenFlags": 0, "teeTotals": {"back": 6642, "middle": 6273, "forward": 5746, "short": 5573}, "loc": "Jersey Village, TX", "osm": "w126449831", "blurb": "Public course with lots of water, northwest Houston"}, {"id": "memorial-park", "label": "Memorial Park", "file": "data/memorial-park.json", "club": "Memorial Park", "course": "", "holes": 18, "par": 72, "lidar": {"from": "2024-02", "project": "TX_Houston_B24", "to": "2025-01"}, "greenFlags": 1, "teeTotals": {"back": 7464, "middle": 7044, "forward": 6462, "short": 6019}, "loc": "Houston, TX", "osm": "r13729803", "blurb": "Tom Doak-renovated municipal course, home of the Houston Open"}, {"id": "augusta-national", "label": "Augusta National", "file": "data/augusta-national.json", "club": "Augusta National", "course": "", "holes": 18, "par": 72, "lidar": {"from": "2020-01", "project": "SC_SavannahPeeDee_2019_B19", "to": "2022-01"}, "greenFlags": 0, "teeTotals": {"back": 7624, "middle": 7288, "forward": 6549, "short": 6231}, "loc": "Augusta, GA", "osm": "w871993734", "blurb": "Home of the Masters \u2014 Amen Corner, azaleas and lightning greens"}, {"id": "pebble-beach", "label": "Pebble Beach Golf Links", "file": "data/pebble-beach.json", "club": "Pebble Beach Golf Links", "course": "", "holes": 18, "par": 72, "lidar": {"from": "2018-01", "project": "CA_AZ_FEMA_R9_Lidar_2017_D18", "to": "2019-02"}, "greenFlags": 0, "teeTotals": {"back": 7039, "middle": 6539, "forward": 6079, "short": 5738}, "loc": "Pebble Beach, CA", "osm": "r3741806", "blurb": "Cliff-top holes along Carmel Bay on the Monterey Peninsula"}, {"id": "tpc-sawgrass", "label": "TPC Sawgrass \u00b7 Stadium Course", "file": "data/tpc-sawgrass.json", "club": "TPC Sawgrass", "course": "Stadium Course", "holes": 18, "par": 72, "lidar": {"project": "FL_Peninsular_FDEM_2018_D19_DRRA", "from": "2018-11", "to": "2019-03"}, "greenFlags": 1, "teeTotals": {"back": 7344, "middle": 6662, "forward": 6094, "short": 5011}, "loc": "Ponte Vedra Beach, FL", "osm": "r1783123", "blurb": "Pete Dye's home of THE PLAYERS, with the island-green 17th"}];
+// the course list lives in data/courses.json (the course builder adds to it); initRound waits for it
+const COURSES = [];
+const COURSES_READY = fetch('data/courses.json').then(r => r.json()).then(a => { COURSES.push(...a); }).catch(e => console.error('course list', e));
 // shared report store (artifact database). null when the viewer is signed out / not supported
 const dbReady = (async () => { try { return window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { return null; } })();
 const userReady = (async () => { try { return window.claude && window.claude.use ? await window.claude.use('user') : null; } catch (e) { return null; } })();
@@ -3045,7 +3047,8 @@ function renderScorecard() {
   let start = false; try { start = localStorage.getItem('hud-collapsed') === '1'; } catch (e) {}
   set(start); btn.addEventListener('click', e => { e.stopPropagation(); window.HUD.auto = false; set(!hud.classList.contains('collapsed')); });
 })();
-(function initRound() {
+(async function initRound() {
+  await COURSES_READY;
   const sel = document.getElementById('holeSel'), csel = document.getElementById('courseSel');
   COURSES.forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; csel.appendChild(o); });
   sel.addEventListener('change', () => { loadHole(+sel.value); sel.blur(); });
@@ -3053,7 +3056,7 @@ function renderScorecard() {
   // #<course-id>-<hole>  (e.g. #high-meadow-ranch-7); older links #hole-3 open Hearthstone
 
 // ---------- Home screen: course cards + course requests ----------
-const REQ_STATUS = { new: 'Requested', building: 'Building', added: 'Added', no_data: 'Not enough map data' };
+const REQ_STATUS = { new: 'Requested', building: 'Building', added: 'Added', no_data: 'Not enough map data', failed: 'Couldn’t build' };
 function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function fmtYM(v) { if (!v) return ''; const [y, m] = v.split('-'); return new Date(+y, +m - 1, 15).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }); }
 function lidarLine(c) {
@@ -3061,7 +3064,6 @@ function lidarLine(c) {
   const span = c.lidar.from && c.lidar.to && c.lidar.from !== c.lidar.to ? fmtYM(c.lidar.from) + ' – ' + fmtYM(c.lidar.to) : fmtYM(c.lidar.to || c.lidar.from);
   return `<div class="lid">Elevation: lidar flown ${esc(span)}</div>` + (c.greenFlags ? `<div class="meta" style="color:#ffd27a">⚠ ${c.greenFlags} green${c.greenFlags > 1 ? 's' : ''} may not match the elevation data</div>` : '');
 }
-const COURSE_IMG = { 'hearthstone-jackrabbit': 1, 'high-meadow-ranch': 1, 'jersey-meadow': 1, 'memorial-park': 1, 'augusta-national': 1, 'pebble-beach': 1, 'tpc-sawgrass': 1 };
 function renderCards() {
   const box = document.getElementById('courseCards'); box.innerHTML = '';
   COURSES.forEach(c => {
@@ -3069,7 +3071,7 @@ function renderCards() {
     const opts = Array.from({ length: c.holes || 18 }, (_, i) => `<option value="${i + 1}">Hole ${i + 1}</option>`).join('');
     const tees = c.teeTotals ? Object.keys(TEE_NAMES).filter(k => c.teeTotals[k]).map(k => `<option value="${k}"${k === TEESET ? ' selected' : ''}>${TEE_NAMES[k]} tees</option>`).join('') : '';
     const yds = c.teeTotals ? (c.teeTotals[TEESET] || c.teeTotals.back) : null;
-    d.innerHTML = `<div class="img${COURSE_IMG[c.id] ? '' : ' none'}"${COURSE_IMG[c.id] ? ` style="background-image:url('img/${c.id}.jpg')"` : ''}></div>
+    d.innerHTML = `<div class="img${c.img ? '' : ' none'}"${c.img ? ` style="background-image:url('img/${c.id}.jpg')"` : ''}></div>
       <div class="body"><div class="nm">${esc(c.club || c.label)}</div>${c.course ? `<div class="cs">${esc(c.course)}</div>` : ''}
       <div class="meta">${esc(c.loc || '')}${c.loc ? ' · ' : ''}${c.holes} holes · Par ${c.par}<span class="yd">${yds ? ' · ' + yds.toLocaleString() + ' yds' : ''}</span></div>
       ${c.blurb ? `<div class="blurb">${esc(c.blurb.replace(/\.?$/, '.'))}</div>` : ''}${lidarLine(c)}

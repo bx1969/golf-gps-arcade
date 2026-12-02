@@ -8,15 +8,16 @@ Practice your real course before tee time, and get GPS yardages during your roun
 public/                 the site (Firebase Hosting serves this folder as-is)
   index.html            the whole app
   firebase-shim.js      gives the app the storage / user / AI API it had as an artifact, backed by Firebase
-  data/*.json           course packages (one per course) + us-courses.json search index
+  data/*.json           course packages (one per course), courses.json (the course list), us-courses.json (search index)
   data/photo/           aerial photos per hole (Augusta, Pebble Beach, TPC Sawgrass)
   img/                  course card and hero images
   mp/                   MediaPipe Pose (on-device swing tracking), from @mediapipe/pose 0.5.1675469404
-functions/              Cloud Functions: hourly course weather, and the Claude call that reads pin sheets
+functions/              Cloud Functions: hourly course weather, the Claude call that reads pin sheets, course requests -> builds
 tools/course-builder/   scripts that build a course package from OSM, USGS lidar and NAIP (not deployed)
 firestore.rules         who can read and write what
 firebase.json           Hosting, Firestore, Functions and emulator config
-.github/workflows/      deploys on every push to main, preview channels for pull requests
+.github/workflows/      deploy.yml: deploys on every push to main, preview channels for pull requests
+                        build-course.yml: builds a requested course and opens a pull request with it
 ```
 
 ## How the artifact features map to Firebase
@@ -28,7 +29,7 @@ firebase.json           Hosting, Firestore, Functions and emulator config
 | `window.claude.use('sample')`: Claude reads a photo of a pin sheet | `sample` callable function → Anthropic API |
 | The hourly weather task | `weatherHourly` scheduled function → Open-Meteo |
 
-Firestore paths: `reports/{uid}`, `requests/{uid}` (readable by everyone, each user writes only their own), `weather/{courseId}` (written only by the function), `data/users/{uid}/{bag|swing|look|pins}` (private to that user).
+Firestore paths: `reports/{uid}`, `requests/{uid}` (readable by everyone, each user writes only their own), `weather/{courseId}` and `builds/{osmId}` (written only by the functions and the build workflow), `data/users/{uid}/{bag|swing|look|pins}` (private to that user).
 
 If Firebase can't be reached, the app works the way the artifact did when opened signed out. Settings stay in local storage and the shared lists are hidden.
 
@@ -78,11 +79,29 @@ Open http://localhost:5000. On `localhost` the page talks to the Auth, Firestore
 
 ## Adding a course
 
-Put the course package in `public/data/<id>.json`. Put its card image in `public/img/<id>.jpg` and any hole photos in `public/data/photo/<id>-<hole>.jpg`. Add an entry to the `COURSES` array near the top of the first `<script>` in `index.html`, and add its centre to `COURSES` in `functions/index.js` so it gets live weather. Add its id to `COURSE_IMG` in `index.html` if it has a card image.
+Requested courses are built automatically (below). To add one by hand: put the course package in `public/data/<id>.json`, its card image in `public/img/<id>.jpg` and any hole photos in `public/data/photo/<id>-<hole>.jpg`, and add an entry to `public/data/courses.json` (`img: true` if it has a card image; `lat`/`lon` give it live weather). Nothing in the code needs to change.
+
+### Automatic builds from requests
+
+1. Someone taps **Request** in Find a Course (or types a course into the request form). That writes `requests/{uid}`.
+2. The `courseRequested` function checks it: already on the site → *Added*; fewer than 9 greens mapped → *Not enough map data*; a typed name it can't find in the search index stays *Requested* with a note. Otherwise it queues `builds/{osmId}` (ten people asking for one course share one build) and starts it through GitHub's `repository_dispatch`. At most 6 builds start a day; the hourly `buildQueue` function starts the rest.
+3. `build-course.yml` runs `tools/course-builder/auto_build.py`: it picks the holes from OSM, finds the lidar, asks Claude (with web search) for the official scorecard and only uses it if it matches the map, builds the package, and opens a pull request with a summary. The QA overlays are an artifact of the run, and the pull request gets a preview channel.
+4. You check it and merge. `deploy.yml` puts it live and marks every request for it *Added*.
+
+The request list in the app shows each step. To build a course by hand, run **Actions → Build a requested course → Run workflow** with its OSM id from `us-courses.json`. To retry a build that failed, delete its `builds/{osmId}` doc and request it again.
+
+**One-time setup**
+
+- Create a fine-grained GitHub token for this repository with **Contents: read and write** and **Pull requests: read and write**. (The workflow's own `GITHUB_TOKEN` can't be used: GitHub doesn't run other workflows on what it pushes, so pull requests would get no preview.)
+- Store the token in both places that use it, under the same name:
+  - GitHub repo → *Settings → Secrets and variables → Actions* → secret `COURSE_BOT_TOKEN`
+  - `firebase functions:secrets:set COURSE_BOT_TOKEN`. Do this **before** deploying these functions; the deploy fails while the secret is missing.
+- The scorecard search uses the `ANTHROPIC_API_KEY` from Secret Manager (or a GitHub secret of that name, if you add one). Without a key, courses are still built and the tee sets come from the mapped tee boxes.
+- The first deploy of a Firestore-triggered function sets up Eventarc permissions. If the deploy from GitHub fails on an IAM error, run `firebase deploy --only functions` once from your own signed-in machine, or give the deploy service account **Project IAM Admin**.
 
 ### Building a package
 
-`tools/course-builder/` holds the scripts used for TPC Sawgrass. They need Python 3 with `numpy scipy opencv-python pillow pyproj shapely tifffile`. Work in a scratch folder outside the repo, with the course's lat/lon box (`LA0 LA1 LO0 LO1`, the course plus about 400 m):
+`tools/course-builder/` holds the scripts. `auto_build.py` runs the whole chain for a requested course; the steps below are what it runs, for building one by hand. They need Python 3 with `numpy scipy opencv-python pillow pyproj shapely tifffile`. Work in a scratch folder outside the repo, with the course's lat/lon box (`LA0 LA1 LO0 LO1`, the course plus about 400 m):
 
 ```sh
 python3 fetch_osm.py raw/tiles LA0 LA1 LO0 LO1          # OpenStreetMap, from api.openstreetmap.org

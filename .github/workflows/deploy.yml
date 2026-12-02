@@ -35,3 +35,9 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx --yes firebase-tools@15 deploy --project "${{ vars.FIREBASE_PROJECT_ID }}" --only hosting,firestore,functions --non-interactive --force
+      - name: Mark newly deployed courses live on their requests
+        continue-on-error: true
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: node tools/course-builder/status.js mark-live public/data/courses.json
