@@ -1,9 +1,11 @@
 name: Build a requested course
 
 # Started by the buildQueue / courseRequested Cloud Functions (repository_dispatch) when someone requests a course,
-# or by hand from the Actions tab. Builds the course package with tools/course-builder/auto_build.py and opens a
-# pull request with it; the pull request gets a preview channel from deploy.yml, and merging it puts the course live.
-# Progress is written to Firestore builds/{osm}, which the app shows on the request.
+# or by hand from the Actions tab. Builds the course package with tools/course-builder/auto_build.py, publishes a
+# preview channel, and opens a pull request as github-actions[bot] so the repo owner gets a GitHub notification
+# (needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests"). Merging puts
+# the course live. A course that can't be built gets an issue instead. Progress is written to Firestore
+# builds/{osm}, which the app shows on the request.
 on:
   repository_dispatch:
     types: [build-course]
@@ -21,7 +23,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    permissions: { contents: read }
+    permissions: { contents: write, pull-requests: write, issues: write, checks: write }
     env:
       OSM: ${{ github.event.client_payload.osm || inputs.osm }}
       NAME: ${{ github.event.client_payload.name || inputs.name }}
@@ -36,13 +38,6 @@ jobs:
           [[ "$OSM" =~ ^[rw][0-9]{1,12}$ ]] || { echo "bad OSM id: $OSM"; exit 1; }
           [[ -z "$HOLES" || "$HOLES" =~ ^[0-9]{1,2}$ ]] || { echo "bad holes: $HOLES"; exit 1; }
       - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - name: Check the course-builder token
-        env: { GH_TOKEN: '${{ secrets.COURSE_BOT_TOKEN }}' }
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY" --jq .full_name > /dev/null 2>&1 || {
-            echo "::error::The COURSE_BOT_TOKEN Actions secret is missing or GitHub rejects it. Re-paste it under Settings > Secrets and variables > Actions (copy it from Secret Manager, which has the working copy)."
-            echo "The COURSE_BOT_TOKEN secret in GitHub is missing or rejected" > "$RUNNER_TEMP/early-failure"; exit 1; }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install numpy scipy opencv-python-headless pillow pyproj shapely tifffile
@@ -76,23 +71,37 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.res.outputs.status == 'ok'
         with: { name: 'qa-${{ steps.res.outputs.id }}', path: '${{ runner.temp }}/work/qa', retention-days: 30 }
+      - name: Preview channel
+        id: preview
+        if: steps.res.outputs.status == 'ok'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
+          channelId: course-${{ steps.res.outputs.id }}
+          expires: 14d
       - name: Open the pull request
         if: steps.res.outputs.status == 'ok'
         env:
-          GH_TOKEN: ${{ secrets.COURSE_BOT_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           ID: ${{ steps.res.outputs.id }}
+          PREVIEW: ${{ steps.preview.outputs.details_url }}
         run: |
           R="$RUNNER_TEMP/work/result.json"; BR="course/$ID"; RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           git config user.name "course-builder"; git config user.email "course-builder@users.noreply.github.com"
-          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git checkout -B "$BR"
           git add public/data public/img
           git commit -q -m "Add $(jq -r .label "$R") (built from request)" -m "Built by $RUN"
           git push -f origin "$BR"
-          BODY=$(jq -r .summary "$R"; printf '\n\n**Check before merging:** the QA overlays (outlines, tees, trees over each hole photo) are the `qa-%s` artifact of [the build run](%s), and the preview channel link appears below once it deploys. Merging puts the course live and marks the requests as added.\n' "$ID" "$RUN")
-          PR=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=${GITHUB_REPOSITORY_OWNER}:$BR&state=open" --jq '.[0].html_url // empty')
+          BODY=$(printf '@%s a requested course is built and ready to check.\n\n' "$GITHUB_REPOSITORY_OWNER"; jq -r .summary "$R"
+                 printf '\n\n**Try it:** %s (preview, 14 days)\n\n**Check before merging:** the QA overlays (outlines, tees and trees over each hole photo) are the `qa-%s` artifact of [the build run](%s). Merging puts the course live and marks the requests as added.\n' "${PREVIEW:-the preview link is in the build run}" "$ID" "$RUN")
+          PR=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=${GITHUB_REPOSITORY_OWNER}:$BR&state=open" --jq '.[0].number // empty')
           if [ -z "$PR" ]; then
             PR=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="Add $(jq -r .label "$R")" -f head="$BR" -f base=main -f body="$BODY" --jq .html_url)
+          else   # a rebuild: refresh the description and say so
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$PR" -f body="$BODY" > /dev/null
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="@$GITHUB_REPOSITORY_OWNER rebuilt: $RUN" > /dev/null
+            PR="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR"
           fi
           node tools/course-builder/status.js set "$OSM" review "" "$ID" "$PR"
           echo "Pull request: $PR" >> "$GITHUB_STEP_SUMMARY"
@@ -102,6 +111,8 @@ jobs:
           REASON=$(jq -r .reason "$RUNNER_TEMP/work/result.json")
           node tools/course-builder/status.js set "$OSM" no_data "$REASON"
           echo "Not built: $REASON" >> "$GITHUB_STEP_SUMMARY"
+          GH_TOKEN="${{ github.token }}" gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Couldn't build $NAME" \
+            -f body="@$GITHUB_REPOSITORY_OWNER $NAME ($CITY, $STATE, OSM $OSM) was requested but can't be built: $REASON. The request in the app says so. Details: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null || true
       - name: Report a failure
         if: failure()
         env:
@@ -113,6 +124,7 @@ jobs:
           [ -d functions/node_modules ] || (cd functions && (npm ci || npm install)) > /dev/null 2>&1
           R="$RUNNER_TEMP/work/result.json"
           if [ -f "$R" ]; then REASON=$(jq -r '.reason // "build failed"' "$R")
-          elif [ -f "$RUNNER_TEMP/early-failure" ]; then REASON=$(cat "$RUNNER_TEMP/early-failure")
           else REASON="build failed"; fi
           node tools/course-builder/status.js set "$OSM" failed "$REASON" || true
+          GH_TOKEN="${{ github.token }}" gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Course build failed: $NAME" \
+            -f body="@$GITHUB_REPOSITORY_OWNER the build of $NAME ($CITY, $STATE, OSM $OSM) failed: $REASON. Log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID — to retry, delete builds/$OSM in Firestore and request it again, or use Run workflow." > /dev/null || true
