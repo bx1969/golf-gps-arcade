@@ -2553,7 +2553,11 @@ function viewLabel() { $('btnView').textContent = state.overview ? 'Play view' :
 $('btnView').onclick = () => { if (typeof fly !== 'undefined' && fly.on) stopFly(); state.overview = !state.overview; viewLabel(); camSnap = true; };
 $('btnReset').onclick = resetHole; $('cardBtn').onclick = resetHole;
 const keys = {};
+// Typing in a box (issue report, pin sheet, name...) or with a pop-up open: the keys belong to the box, not the game.
+const typingNow = e => { const t = e.target, tag = t && t.tagName; return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable) ||
+  ['reportDlg', 'pinDlg', 'card'].some(id => { const d = document.getElementById(id); return d && getComputedStyle(d).display !== 'none'; }) || document.getElementById('home').classList.contains('on'); };
 window.addEventListener('keydown', e => {
+  if (typingNow(e)) return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) meterPress(); }
   if (e.code === 'ArrowUp') clubBy(-1); if (e.code === 'ArrowDown') clubBy(1);
   keys[e.code] = true;
@@ -2943,7 +2947,7 @@ function flyCamera(dt) {
 }
 $('btnFly').onclick = e => { e.stopPropagation(); if (fly.on) stopFly(); else { state.overview = false; viewLabel(); startFly(); } };
 window.addEventListener('pointerdown', e => { if (fly.on && !(e.target.closest && e.target.closest('#btnFly'))) stopFly(); }, { capture: true, signal: SIG.signal });
-window.addEventListener('keydown', () => { if (fly.on) stopFly(); }, { capture: true, signal: SIG.signal });
+window.addEventListener('keydown', e => { if (fly.on && !typingNow(e)) stopFly(); }, { capture: true, signal: SIG.signal });
 // ---------- camera ----------
 let camSnap = true, forceGreen = false, forceHole = false;   /* forceGreen: practice 'Move flag' shows the top-down green */ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function updateCamera(dt) {
