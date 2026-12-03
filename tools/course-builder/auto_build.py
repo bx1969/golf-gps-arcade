@@ -235,6 +235,7 @@ def main():
            'scorecard_source': card['source'] if card else f'none ({why}): tee sets spread over the mapped tee boxes'}
     json.dump(cfg, open(f'{W}/{cid}.config.json', 'w'), indent=1)
     run(os.path.join(HERE, 'build_course.py'), f'{W}/{cid}.config.json')
+    run(os.path.join(HERE, 'apply_fixes.py'), cid, '--data', os.path.dirname(cfg['out_json']))   # player-reported fixes survive a rebuild
     run(os.path.join(HERE, 'qa_render.py'), cfg['out_json'], cfg['photo_dir'], f'{W}/qa')
     rep = json.load(open(f'{W}/report.json'))
 

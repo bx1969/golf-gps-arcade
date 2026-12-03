@@ -486,7 +486,7 @@ const COURSES_READY = fetch('data/courses.json').then(r => r.json()).then(a => {
 // shared report store (artifact database). null when the viewer is signed out / not supported
 const dbReady = (async () => { try { return window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { return null; } })();
 const userReady = (async () => { try { return window.claude && window.claude.use ? await window.claude.use('user') : null; } catch (e) { return null; } })();
-const REPORT_CATS = [['tree_remove', 'Tree shouldn’t be here'], ['tree_add', 'Missing tree'], ['fairway', 'Fairway shape'], ['water', 'Water / ditch'], ['bunker', 'Bunker'], ['tee', 'Tee box'], ['green', 'Green slope / shape'], ['other', 'Other']];   // [{id, label, file}] – course packages produced by the pipeline
+const REPORT_CATS = [['tree_remove', 'Tree shouldn’t be here'], ['tree_add', 'Missing tree'], ['building_remove', 'Building shouldn’t be here'], ['fairway', 'Fairway shape'], ['water', 'Water / ditch'], ['bunker', 'Bunker'], ['tee', 'Tee box'], ['green', 'Green slope / shape'], ['other', 'Other']];   // [{id, label, file}] – course packages produced by the pipeline
 let COURSE = null, HOLES = [], RENDERER = null, CURRENT = null, SCORES = {};
 const courseCache = {};
 // ---------- "My swing": film a swing, track the body with MediaPipe Pose (runs on this device), replay it in the game ----------
@@ -2689,7 +2689,7 @@ function flagMesh(color) { const g = new THREE.Group(); const pole = new THREE.M
 async function loadReportFlags() {
   rep.flags.clear(); const db = await dbReady; if (!db) return;
   try { const snap = await db.collection('reports').get(); (snap.docs || snap).forEach(d => { const data = d.data ? d.data() : d; (data.items || []).forEach(it => {
-    if (it.course !== COURSE.id || it.hole !== HD.num || it.lat == null) return; const x = toX(it.lon), z = toZ(it.lat); const f = flagMesh(0xff9f1a); f.position.set(x, sampleH(x, z), z); rep.flags.add(f); }); }); } catch (e) {}
+    if (it.course !== COURSE.id || it.hole !== HD.num || it.lat == null || it.status === 'fixed') return; const x = toX(it.lon), z = toZ(it.lat); const f = flagMesh(0xff9f1a); f.position.set(x, sampleH(x, z), z); rep.flags.add(f); }); }); } catch (e) {}
 }
 function startPick() { if (state.mode !== 'rest' || meter.phase) return; rep.picking = true; $('pickBar').style.display = 'flex'; if (!state.overview) { state.overview = true; viewLabel(); camSnap = true; } loadReportFlags(); }
 function endPick() { rep.picking = false; $('pickBar').style.display = 'none'; }
@@ -2718,7 +2718,7 @@ async function sendReport() {
     const uid = await user.id(); if (!uid) throw { code: 'no_user' }; const ref = db.doc('reports/' + uid);
     let items = []; try { const cur = await ref.get(); const d = cur && (cur.data ? cur.data() : cur); items = ((d && d.items) || []).slice(); } catch (e) {}
     items.push(item); await ref.set({ items: items.slice(-200) });
-    $('reportDlg').style.display = 'none'; toast('Thanks!', 'Report saved — it will be fixed in a course update', 2200);
+    $('reportDlg').style.display = 'none'; toast('Thanks!', 'Sent to the course team — trees and buildings are usually fixed automatically', 2600);
     if (rep.marker) { rep.marker.children[1].material.color.set(0xff9f1a); rep.flags.add(rep.marker); rep.marker = null; }
   } catch (e) { $('repMsg').textContent = (e && (e.code === 'invalid_argument' || e.code === 'no_user') ? 'This view can’t save reports (view-only access). ' : 'Couldn’t save the report (' + ((e && (e.code || e.name)) || 'error') + '). ') + 'Copy this and send it to the course builder instead:\n' + JSON.stringify(item); }
   $('repSend').disabled = false;

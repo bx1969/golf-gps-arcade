@@ -4,6 +4,7 @@
 //   sample         - callable; sends a prompt + images to Claude and returns the JSON reply
 //                    (used to read pin sheets from a photo). Needs the ANTHROPIC_API_KEY secret.
 //   courseRequested - when someone requests a course, queues a build of it (builds/{osmId}, see builds.js)
+//   courseReported - when a player reports a problem, hands it to .github/workflows/course-report.yml (issue + automatic fix)
 //   buildQueue     - every hour, starts queued builds (at most DAILY_BUILDS a day) by asking GitHub Actions to run
 //                    .github/workflows/build-course.yml. Needs the COURSE_BOT_TOKEN secret (a GitHub token).
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -97,6 +98,40 @@ exports.sample = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutS
   const s = text.indexOf('{'), e = text.lastIndexOf('}');
   try { return JSON.parse(text.slice(s, e + 1)); }
   catch (err) { logger.warn('sample: reply was not JSON', { text: text.slice(0, 500) }); throw new HttpsError('internal', 'Claude did not return JSON.'); }
+});
+
+// ---------------------------------------------------------------- problem reports -> GitHub (issue, and a fix PR where it can)
+// A player's report goes to .github/workflows/course-report.yml, which tags the owner in an issue and fixes missing / extra
+// trees and false buildings automatically. At most REPORTS_PER_DAY per player are passed on; the rest wait as 'held'.
+const REPORTS_PER_DAY = 10;
+async function setReportItem(db, uid, itemId, patch) {
+  const ref = db.doc('reports/' + uid);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref); if (!snap.exists) return;
+    tx.set(ref, { items: (snap.data().items || []).map(it => it.id === itemId ? { ...it, ...patch } : it) });
+  });
+}
+exports.courseReported = onDocumentWritten({ document: 'reports/{uid}', region: REGION, secrets: [COURSE_BOT_TOKEN] }, async event => {
+  const before = event.data.before.exists ? event.data.before.data().items || [] : [];
+  const after = event.data.after.exists ? event.data.after.data().items || [] : [];
+  const seen = new Set(before.map(it => it.id));
+  const fresh = after.filter(it => it && it.id && !seen.has(it.id) && (it.status || 'new') === 'new');
+  if (!fresh.length) return;                     // our own status updates land here too, and stop here
+  const db = getFirestore(), uid = event.params.uid;
+  let sentToday = after.filter(it => it.sentAt && Date.now() - Date.parse(it.sentAt) < 864e5).length;
+  for (const it of fresh) {
+    if (sentToday >= REPORTS_PER_DAY) { await setReportItem(db, uid, it.id, { status: 'held' }); continue; }
+    const report = { uid, id: it.id, course: it.course, hole: it.hole, cat: it.cat, note: String(it.note || '').slice(0, 500),
+      lat: it.lat ?? null, lon: it.lon ?? null, surf: it.surf || null, ydsFromTee: it.ydsFromTee ?? null };
+    const r = await fetch(`https://api.github.com/repos/${COURSE_REPO}/dispatches`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + COURSE_BOT_TOKEN.value(), Accept: 'application/vnd.github+json', 'User-Agent': 'golf-gps-arcade', 'X-GitHub-Api-Version': '2022-11-28' },
+      body: JSON.stringify({ event_type: 'course-report', client_payload: { report } }),
+    });
+    if (!r.ok) { logger.error('report dispatch failed', { uid, item: it.id, status: r.status, body: (await r.text()).slice(0, 300) }); await setReportItem(db, uid, it.id, { status: 'error' }); continue; }
+    sentToday++; await setReportItem(db, uid, it.id, { status: 'sent', sentAt: new Date().toISOString() });
+    logger.info('report sent', { uid, item: it.id, course: it.course, hole: it.hole, cat: it.cat });
+  }
 });
 
 // ---------------------------------------------------------------- course requests -> builds

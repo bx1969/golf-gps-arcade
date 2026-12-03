@@ -1,0 +1,83 @@
+name: Course report
+
+# Started by the courseReported Cloud Function (repository_dispatch) when a player reports a problem on a hole.
+# Opens an issue that tags the repo owner with the course, hole, category, the player's note and map links.
+# Missing / extra trees and buildings that aren't there are also fixed automatically: the fix is recorded in
+# tools/course-builder/fixes/<course>.json (so a rebuild keeps it), applied, published to a preview channel and
+# opened as a pull request that closes the issue. Merging puts it live; the deploy then marks the report fixed.
+# The report's progress is written back to Firestore reports/{uid}, which the app shows.
+on:
+  repository_dispatch:
+    types: [course-report]
+
+concurrency: { group: course-report, cancel-in-progress: false }   # one at a time: fixes to one course file mustn't race
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: write, pull-requests: write, issues: write, checks: write }
+    env:
+      REPORT: ${{ toJSON(github.event.client_payload.report) }}    # read by report_job.py, never put on a command line
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+        working-directory: functions
+      - name: Credentials
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: Check the report
+        id: r
+        run: python3 -I tools/course-builder/report_job.py prepare "$RUNNER_TEMP/rep" >> "$GITHUB_OUTPUT"
+      - name: Open the issue
+        id: issue
+        run: |
+          OUT=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$(cat "$RUNNER_TEMP/rep/title.txt")" -F body=@"$RUNNER_TEMP/rep/issue.md" --jq '[.number, .html_url] | @tsv')
+          echo "number=$(cut -f1 <<< "$OUT")" >> "$GITHUB_OUTPUT"; echo "url=$(cut -f2 <<< "$OUT")" >> "$GITHUB_OUTPUT"
+          echo "Issue: $(cut -f2 <<< "$OUT")" >> "$GITHUB_STEP_SUMMARY"
+      - name: Show the issue on the report
+        continue-on-error: true
+        env: { UID_: '${{ steps.r.outputs.uid }}', RID: '${{ steps.r.outputs.id }}', URL: '${{ steps.issue.outputs.url }}' }
+        run: node tools/course-builder/report_status.js set "$UID_" "$RID" issue "$URL"
+      - name: Fix it
+        id: fix
+        if: steps.r.outputs.fixable == 'true'
+        env: { ISSUE: '${{ steps.issue.outputs.number }}', RID: '${{ steps.r.outputs.id }}', COURSE: '${{ steps.r.outputs.course }}' }
+        run: |
+          BR="fix/report-$RID"
+          git config user.name "course-builder"; git config user.email "course-builder@users.noreply.github.com"
+          git checkout -B "$BR"
+          if python3 -I tools/course-builder/report_job.py fix "$ISSUE"; then
+            git add "tools/course-builder/fixes/$COURSE.json" "public/data/$COURSE.json"
+            git commit -q -m "Fix report $RID on $COURSE" -m "Automatic fix for #$ISSUE"
+            git push -f origin "$BR"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="The automatic fix found nothing to change at that spot (no tree or building close enough), so this one needs a look." > /dev/null
+          fi
+      - name: Preview
+        id: preview
+        if: steps.fix.outputs.changed == 'true'
+        continue-on-error: true
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
+          channelId: report-${{ steps.r.outputs.id }}
+          expires: 14d
+      - name: Open the pull request
+        if: steps.fix.outputs.changed == 'true'
+        env: { ISSUE: '${{ steps.issue.outputs.number }}', RID: '${{ steps.r.outputs.id }}', UID_: '${{ steps.r.outputs.uid }}', PREVIEW: '${{ steps.preview.outputs.details_url }}' }
+        run: |
+          python3 -I tools/course-builder/report_job.py pr-body "$ISSUE" "$PREVIEW" > "$RUNNER_TEMP/pr.md"
+          PR=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="$(cat "$RUNNER_TEMP/rep/title.txt") (automatic fix)" -f head="fix/report-$RID" -f base=main -F body=@"$RUNNER_TEMP/pr.md" --jq .html_url)
+          echo "Pull request: $PR" >> "$GITHUB_STEP_SUMMARY"
+          node tools/course-builder/report_status.js set "$UID_" "$RID" fix_pr "$PR" || true
