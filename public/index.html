@@ -6,7 +6,8 @@
 <title>Golf GPS & Arcade</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,500;0,600;0,700;0,800;1,600;1,700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="vendor/three-r187.min.js"></script>   <!-- three.js r187, bundled to one file with a global THREE (esbuild); MIT, see vendor/three-LICENSE.txt -->
+<script>THREE.ColorManagement.enabled = false;   // keep r128's look: every colour in the game was tuned with it (light strengths are matched in LIGHT_K)</script>
 <!-- Firebase (compat SDK) + adapter that gives the page the same window.claude.use('db' | 'user' | 'sample') API it had as an artifact -->
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>
@@ -1754,15 +1755,16 @@ const GRASS_DETAIL = window.__grassDetail || (window.__grassDetail = (() => {
 const canvas = document.getElementById('c');
 const renderer = RENDERER || (RENDERER = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }));
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xd6e6ef, 180, 650);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 3000);
-scene.add(new THREE.HemisphereLight(0xdde9ff, 0x3d5a2c, 0.65));   // with a stronger sun: same overall brightness, shadows that read
-const sun = new THREE.DirectionalLight(0xfff2dc, 1.0); sun.position.set(-120, 200, 80); scene.add(sun);
+const LIGHT_K = Math.PI;   // three r155+ physical light units vs the r128 legacy lights this game was tuned for (measured: same brightness and colour on screen)
+scene.add(new THREE.HemisphereLight(0xdde9ff, 0x3d5a2c, 0.65 * LIGHT_K));   // with a stronger sun: same overall brightness, shadows that read
+const sun = new THREE.DirectionalLight(0xfff2dc, 1.0 * LIGHT_K); sun.position.set(-120, 200, 80); scene.add(sun);
 // real shadows for the golfer, the ball and the flag, in a ~44 m square around the ball (trees keep their painted shadows:
 // thousands of trees drawn a second time every frame would be too much for phones)
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;   // soft (filtered) in r187; PCFSoftShadowMap was removed
 const SUN_DIR = sun.position.clone().normalize();
 sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 20, far: 320 }); sun.shadow.camera.updateProjectionMatrix();
@@ -1776,7 +1778,7 @@ const OVERCAST = RAIN > 0 ? 1 : WX && WX.cloud != null ? Math.max(0, (WX.cloud -
 { // grey the sky, dim the sun, thicken the haze
   const mix = (a, b) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), OVERCAST).getHexString();
   document.body.style.background = OVERCAST > 0 ? `linear-gradient(${mix('#6fa8d8', '#7f8b94')} 0%, ${mix('#a9cbe6', '#a6afb6')} 45%, ${mix('#d6e6ef', '#c3cacf')} 70%, ${mix('#d6e6ef', '#c3cacf')} 100%)` : '';
-  sun.intensity = 1.0 * (1 - 0.6 * OVERCAST); scene.fog.color.lerp(new THREE.Color(0xb4bcc2), OVERCAST);
+  sun.intensity = LIGHT_K * (1 - 0.6 * OVERCAST); scene.fog.color.lerp(new THREE.Color(0xb4bcc2), OVERCAST);
 }
 // ---------- sky: a dome that travels with the camera; gradient, soft drifting clouds, a glow around the sun ----------
 const sky = (() => {
@@ -1951,7 +1953,7 @@ function placeCup() {
   cupGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-hx, 1, -hz).normalize());
 }
 let terrainObj = null;
-const tex = new THREE.CanvasTexture(texCanvas); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+const tex = new THREE.CanvasTexture(texCanvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
 // terrain mesh (2 m vertices)
 (function terrainMesh() {
@@ -1970,7 +1972,7 @@ const tex = new THREE.CanvasTexture(texCanvas); tex.encoding = THREE.sRGBEncodin
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; varying vec3 vWPos;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-      { float a = texelColor.a, k = a > 0.99 ? 1.0 : a > 0.972 ? 0.45 : a > 0.95 ? 0.6 : 0.0;
+      { float a = sampledDiffuseColor.a, k = a > 0.99 ? 1.0 : a > 0.972 ? 0.45 : a > 0.95 ? 0.6 : 0.0;
         float fade = 1.0 - smoothstep(30.0, 120.0, distance(vWPos, cameraPosition));
         float g = texture2D(detailMap, vWPos.xz / 1.7).r * 0.6 + texture2D(detailMap, vWPos.xz / 6.3 + 0.37).r * 0.4;
         diffuseColor.rgb *= mix(1.0, 0.25 + g * 1.5, k * fade);
@@ -2066,7 +2068,7 @@ ditches.forEach(dt => {
       const x = r() * N, y = r() * N; c.fillStyle = `rgba(20,25,15,${0.25 + r() * 0.35})`;
       for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { c.beginPath(); c.arc(x + ox, y + oy, 1 + r() * 2.5, 0, Math.PI * 2); c.fill(); }
     }
-    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   function barkTexture() {
     const W = 64, Hh = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = Hh; const c = cv.getContext('2d'), r = mulberry(6);
@@ -2074,7 +2076,7 @@ ditches.forEach(dt => {
     for (let i = 0; i < 140; i++) { const x = r() * W, l = 90 + r() * 140; c.strokeStyle = `rgb(${l},${l * 0.97},${l * 0.94})`; c.lineWidth = 1 + r() * 3;
       c.beginPath(); let y = r() * Hh; c.moveTo(x, y); for (let k = 0; k < 6; k++) { y += 6 + r() * 14; c.lineTo(x + (r() - 0.5) * 3, y); } c.stroke(); }
     for (let i = 0; i < 90; i++) { c.fillStyle = `rgba(30,22,15,${0.3 + r() * 0.4})`; c.fillRect(r() * W, r() * Hh, 3 + r() * 8, 1 + r() * 1.5); } // plate cracks
-    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 3); t.encoding = THREE.sRGBEncoding; return t;
+    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 3); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
   const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: leafTexture() });
   const trunkGeo = new THREE.CylinderGeometry(0.55, 1, 1, 7); trunkGeo.translate(0, 0.5, 0);
@@ -2094,7 +2096,7 @@ ditches.forEach(dt => {
         else { c.beginPath(); c.ellipse(x, y, 3 + r() * 4, 1.8 + r() * 2.2, r() * Math.PI, 0, Math.PI * 2); c.fill(); }
       }
     }
-    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   function cardGeo() {               // 3 upright panels at 60° plus a flat one: reads as a full clump from any angle
     const P = [], U = [];
@@ -2243,7 +2245,7 @@ const flagCloth = (function () {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 170; const c = cv.getContext('2d');
   c.fillStyle = '#e8b923'; c.fillRect(0, 0, 256, 170); c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(0, 0, 10, 170);   // hem along the pole
   c.fillStyle = '#1d2a12'; c.font = 'bold 112px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(HD.num), 132, 92);
-  const texF = new THREE.CanvasTexture(cv); texF.encoding = THREE.sRGBEncoding; texF.anisotropy = 4;
+  const texF = new THREE.CanvasTexture(cv); texF.colorSpace = THREE.SRGBColorSpace; texF.anisotropy = 4;
   const texB = texF.clone(); texB.needsUpdate = true; texB.wrapS = THREE.RepeatWrapping; texB.repeat.x = -1; texB.offset.x = 1;
   const geo = new THREE.PlaneGeometry(FW, FH, SX, SY), pos = geo.attributes.position, uv = geo.attributes.uv;
   const front = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texF, side: THREE.FrontSide })), back = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texB, side: THREE.BackSide }));
