@@ -2792,11 +2792,12 @@ function updateUI() {
   if (typeof meter !== 'undefined') updateMeterGrid();
   $('stroke').textContent = Math.min(state.stroke, 11);
   { const d0 = distToPin(), onG = surfAt(state.ball.x, state.ball.z) === S_GREEN || d0 < 20;
-    $('hudMini').innerHTML = state.done ? `Par ${HD.par} · Holed` : `<b>${onG ? (UNITS === 'm' ? d0.toFixed(1) + ' m' : Math.round(d0 * 3.281) + ' ft') : du(d0) + ' ' + ULs()}</b> to pin · Shot ${Math.min(state.stroke, 11)} · Par ${HD.par} · ${SURF_NAME[surfAt(state.ball.x, state.ball.z)] || ''}`; }
+    $('hudMini').innerHTML = state.done ? `Par ${HD.par} · Holed` : `<b>${onG ? (UNITS === 'm' ? d0.toFixed(1) + ' m' : Math.round(d0 * 3.281) + ' ft') : du(d0) + ' ' + ULs()}</b> to pin · Shot ${Math.min(state.stroke, 11)} · Par ${HD.par} · ${state.mode === 'rest' || !window.__lieShown ? SURF_NAME[surfAt(state.ball.x, state.ball.z)] || '' : window.__lieShown.short}`; }
   const d = distToPin();
   $('toPin').textContent = state.done ? '—' : (surfAt(state.ball.x, state.ball.z) === S_GREEN || d < 20 ? (UNITS === 'm' ? d.toFixed(1) + ' m' : Math.round(d * 3.281) + ' ft') : du(d) + ' ' + ULs());
   { const sf = surfAt(state.ball.x, state.ball.z), RL = !state.done && sf === S_ROUGH ? roughLie() : null;
-    $('lie').textContent = state.done ? 'Holed' : RL ? RL.name : SURF_NAME[sf] || '—';
+    // the lie (name and picture) is where the ball sits: while it flies, rolls or waits for a drop, the last one stays up
+    if (state.done || state.mode === 'rest' || !window.__lieShown) { const t = state.done ? 'Holed' : RL ? RL.name : SURF_NAME[sf] || '—'; $('lie').textContent = t; window.__lieShown = { text: t, short: SURF_NAME[sf] || '' }; }
     // the lie picture only once the ball has stopped (not while it flies, rolls or waits for a drop)
     const kind = state.done || state.mode !== 'rest' ? null : RL ? state.roughLie : ({ [S_TEE]: state.club === 0 ? 'tee' : 'teelow', [S_FAIR]: 'fairway', [S_FRINGE]: 'fringe', [S_GREEN]: 'green', [S_BUNKER]: 'bunker' })[sf] || null;
     const pic = $('liePic'); if (kind) { if (pic.dataset.k !== kind) { pic.innerHTML = liePicSVG(kind); pic.dataset.k = kind; } pic.hidden = false; } else pic.hidden = true; }
@@ -3725,7 +3726,7 @@ if (MODE === 'practice') {
   const liveWind = WIND.clone();
   btn('pWind').textContent = 'Wind: live'; btn('pWind').onclick = e => { e.stopPropagation(); prac.calm = !prac.calm; if (prac.calm) WIND.set(0, 0, 0); else WIND.copy(liveWind); btn('pWind').textContent = prac.calm ? 'Wind: calm' : 'Wind: live'; updateUI(); };
 }
-window.__golf = { holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
+window.__golf = { updateUI: () => updateUI(), holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
 // for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
 window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
