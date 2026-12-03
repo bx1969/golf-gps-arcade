@@ -2664,7 +2664,7 @@ function holed() {
   // Good (a birdie, or a putt that drops from 20 ft or more): he walks in and picks the ball out.
   const from = state.prev ? Math.hypot(state.prev.x - PIN.x, state.prev.z - PIN.z) : 0, strokes = state.stroke - 1, under = HD.par - strokes;
   const kind = under >= 2 || strokes === 1 || from >= 12.2 ? 'amazing' : under === 1 || (state.club === PUTTER && from >= 6.1) ? 'good' : null;
-  state.cele = kind && golfer.celebrate && golfer.celebrate(kind) ? kind : false;
+  state.cele = kind && golfer.celebrate && golfer.celebrate(kind) ? golfer.cele.kind : false;
   state.ball.copy(PIN); state.ball.y -= 0.08; finish(false);
 }
 function finish(pickedUp) {
@@ -3255,11 +3255,14 @@ const golfer = (function () {
     puttKeys(kp, A.putt); kp.fin = Math.min(kp.fin, kp.imp + 0.26);     // a putting finish holds low; the capture keeps going after this
     if (A.victory) { const kv = keyClip('victory', A.victory); puttKeys(kv, A.victory); kv.off.copy(kp.off);
       hold.position.copy(kv.off); setPose([[A.victory, kv.fin, 1]]); kv.hips = BN.hips.position.clone(); }
-    if (A.good) { const kg = K.good = { act: A.good, off: kp.off.clone(), dur: A.good.getClip().duration, start: 0.15 }; hold.position.copy(kg.off); setPose([[A.good, kg.start, 1]]); kg.hips = BN.hips.position.clone(); }
+    if (A.good) {   // picking the ball out: when (tr) and where (reach, his lowest fingertips) he reaches down, measured from his address spot
+      const kg = K.good = { act: A.good, off: kp.off.clone(), dur: A.good.getClip().duration, start: 0.15 }; hold.position.copy(kg.off); setPose([[A.good, kg.start, 1]]); kg.hips = BN.hips.position.clone();
+      let low = 1e9; for (let t = 1.5; t < Math.min(kg.dur, 5.5); t += 1 / 30) { setPose([[A.good, t, 1]]); for (const hb of [BN.lm, BN.rm]) { const v = at(hb); if (v.y < low) { low = v.y; kg.tr = t; kg.reach = v.clone(); kg.hand = hb; } } } }
     M.keyed = true; M.K = K; M.A = A; M.dbg = { at, qAt, BN, setPose, hold, grip, head };
     // one frame: clip time for a swing phase (0 address, 1 top, 2 impact, 3 finish), with partial swings as for the built golfer
     const T = (k, ph) => ph <= 1 ? k.ta + (k.top - k.ta) * Math.max(0, ph) : ph <= 2 ? k.top + (k.imp - k.top) * (ph - 1) : k.imp + (k.fin - k.imp) * Math.min(1, ph - 2);
     function poseSwing(p, club, part) {
+      hold.rotation.y = Math.PI / 2;
       const putt = club === PUTTER, k = putt ? kp : kd, a1 = putt ? A.putt : A.drive, a2 = putt ? A.putt2 : A.drive2;
       hold.position.copy(k.off);
       M.t = !part ? T(k, p) : p <= 1 ? T(k, p * part.pTop) : p <= 2 ? T(k, part.pDown + (2 - part.pDown) * (p - 1) * (p - 1) * (3 - 2 * (p - 1))) : T(k, 2 + Math.min(1, p - 2) * Math.pow(part.fin, 2.6));
@@ -3276,7 +3279,10 @@ const golfer = (function () {
     function trailOnGrip(gw, dw) {                                 // gw: lead grip (world), dw: shaft direction (world)
       BN.rh.getWorldQuaternion(_hq);
       const palm = BN.rm.getWorldPosition(new THREE.Vector3()).sub(BN.rh.getWorldPosition(_c)).multiplyScalar(0.55);
-      const t = gw.clone().addScaledVector(dw, 0.085 * grp.scale.x).sub(palm);
+      solveRight(gw.clone().addScaledVector(dw, 0.085 * grp.scale.x).sub(palm));
+    }
+    function solveRight(t) {                                       // the trail (right) wrist to t (world), shoulder and elbow bending
+      BN.rh.getWorldQuaternion(_hq);
       BN.ra.getWorldPosition(_a); BN.rfa.getWorldPosition(_b); BN.rh.getWorldPosition(_c);
       const l1 = _a.distanceTo(_b), l2 = _b.distanceTo(_c), at0 = t.clone().sub(_a), d = Math.min(Math.max(at0.length(), 1e-4), (l1 + l2) * 0.999), u = at0.normalize();
       const cosA = Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), perp = _b.clone().sub(_a); perp.addScaledVector(u, -perp.dot(u));
@@ -3311,19 +3317,43 @@ const golfer = (function () {
       poseSwing(p, club, part); drawClub(club);
     };
     // the long-putt celebration: blends from the putt's finish into the clip's own celebration; the hips stay over the spot
-    M.celebrate = (t, fromPhase, club, kind) => {
+    M.celebrate = (t, fromPhase, club, kind, fit) => {
       // blends out of whichever swing holed it (a putt, a chip-in, a hole in one) and keeps that club in hand.
       // amazing shots get the fist pump ("victory"), good ones the walk-in that picks the ball out ("good")
       M.club(club); M.show(true); const kv = kind === 'good' && K.good ? K.good : K.victory, A1 = kv.act || A.victory, tv = (kv.fin != null ? kv.fin : kv.start) + t, w0 = Math.min(1, t / (club === PUTTER ? 0.35 : 0.6)), w = w0 * w0 * (3 - 2 * w0); M.t = null;
-      const putt = club === PUTTER, kf = putt ? kp : kd; hold.position.copy(kf.off).lerp(kv.off, w);
+      const putt = club === PUTTER, kf = putt ? kp : kd; hold.position.copy(kf.off).lerp(kv.off, w); hold.rotation.y = Math.PI / 2;
+      if (kv === K.good && fit) {
+        // he turns toward the cup and his walk is stretched a little so his hand reaches into it (fit: turn a, shift d, from M.goodFit)
+        const e = s => s * s * (3 - 2 * s), wt = e(Math.min(1, t / 0.8)), wd = e(Math.min(1, t / Math.max(0.5, kv.tr - kv.start)));
+        hold.rotation.y = Math.PI / 2 + fit.a * wt; hold.position.copy(kv.off).applyAxisAngle(Y, fit.a * wt).addScaledVector(fit.d, wd);
+      }
       setPose(w >= 1 ? [[A1, Math.min(kv.dur, tv), 1]] : [[putt ? A.putt : A.drive, T(kf, fromPhase), 1 - w], [A1, tv, w]]);
-      BN.hips.position.x = kv.hips.x; BN.hips.position.z = kv.hips.z; grp.updateMatrixWorld(true); inv.copy(grp.matrixWorld).invert(); grp.getWorldQuaternion(gq).invert();
+      if (!(kv === K.good && fit)) { BN.hips.position.x = kv.hips.x; BN.hips.position.z = kv.hips.z; }    // the fist pump stays on the spot; the pick-up walks
+      grp.updateMatrixWorld(true); inv.copy(grp.matrixWorld).invert(); grp.getWorldQuaternion(gq).invert();
+      M.focus = BN.hips.getWorldPosition(M.focus || new THREE.Vector3());
+      // from the moment he reaches in, the ball comes up in his hand
+      if (kv === K.good && fit) {   // his hand goes right down into the cup around the moment he reaches
+        const u = (tv - kv.tr) / 0.45, wr = Math.exp(-u * u);
+        if (wr > 0.02) { const cup = PIN.clone(); cup.y -= 0.03; const palm = kv.hand.getWorldPosition(new THREE.Vector3()), wrist = BN.rh.getWorldPosition(new THREE.Vector3());
+          solveRight(wrist.clone().add(cup.sub(palm).multiplyScalar(wr))); }
+      }
+      M.ballInHand = kv === K.good && fit && tv >= kv.tr ? kv.hand.getWorldPosition(M.ballInHand || new THREE.Vector3()) : null;
       drawClub(club, false); return tv < kv.dur - 0.1;
+    };
+    // can he walk to the cup and reach into it? Turn him to face it, then shift the walk by at most about a metre
+    M.goodFit = pin => {
+      const kg = K.good; if (!kg || !kg.reach) return null;
+      const p = grp.worldToLocal(pin.clone()), r = V(kg.reach.x, 0, kg.reach.z), a = Math.atan2(p.x, p.z) - Math.atan2(r.x, r.z);
+      const d = V(p.x, 0, p.z).sub(r.applyAxisAngle(Y, a)); return d.length() <= 1.1 ? { a, d } : null;
     };
     M.mixer = mixer; M.ready = true; hold.visible = false;
     if (useModel()) { M.show(true); if (state.mode === 'rest' && !G.anim) G.place(); }
   }
-  G.celebrate = kind => { if (!useModel() || !M.K || !M.K.victory) return false; G.cele = { t: 0, from: G.phase, club: G.anim ? G.anim.club : state.club, kind }; return true; };
+  G.celebrate = kind => {
+    if (!useModel() || !M.K || !M.K.victory) return false;
+    // the pick-up only where he can reach the cup; otherwise the fist pump
+    const fit = kind === 'good' && M.goodFit ? M.goodFit(PIN) : null; if (kind === 'good' && !fit) kind = 'amazing';
+    G.cele = { t: 0, from: G.phase, club: G.anim ? G.anim.club : state.club, kind, fit }; return true; };
   G.tick = (dt) => {
     dt *= (window.__swingSlow || 1) * (window.SLOWMO ? 0.25 : 1);   // slow-mo button (¼ speed); __swingSlow is a test hook
     if (G.debug != null) { G.place(); grp.visible = true; if (useModel()) M.draw(G.debug, state.club, G.debugPart || null, G.debugPower || 0.9); else { if (M.show) M.show(false); render(G.pose(G.debug, state.club, G.debugPower || 0.9)); } return; }
@@ -3341,7 +3371,7 @@ const golfer = (function () {
       if (a.t > tBack + tDown + tFol + 1.6 && state.mode !== 'flight' && state.mode !== 'roll') G.anim = null;
     } else if (state.mode === 'rest') { G.phase = 0; G.place(); }   // address while the meter runs
     G.power = meter.phase ? Math.max(0.05, (meter.pos - M_BOT) / (M_TOP - M_BOT)) : G.power;
-    if (G.cele) { G.cele.t += dt; grp.visible = true; if (!useModel() || !M.celebrate(G.cele.t, Math.min(3, G.cele.from), G.cele.club, G.cele.kind)) G.cele = null; else return; }
+    if (G.cele) { G.cele.t += dt; grp.visible = true; if (!useModel() || !M.celebrate(G.cele.t, Math.min(3, G.cele.from), G.cele.club, G.cele.kind, G.cele.fit)) { G.cele = null; M.ballInHand = null; } else return; }
     grp.visible = !state.done || G.anim;
     shadow.material.opacity = SHADOW_AT && grp.position.distanceTo(SHADOW_AT) < 16 ? 0.45 : 1;
     if (grp.visible) {
@@ -3414,8 +3444,10 @@ function updateCamera(dt) {
   if (golfer.cele) {
     // long-putt celebration: swing round in front of the golfer, a little toward the hole, framing him head to toe
     const g = golfer.grp; g.updateMatrixWorld(); const pt = camera.aspect < 0.9;
-    tp = g.localToWorld(new THREE.Vector3(1.6, 1.25, pt ? 5.2 : 3.9)); tp.y = Math.max(tp.y, sampleH(tp.x, tp.z) + 0.8);
-    tl = g.localToWorld(new THREE.Vector3(0.3, 0.95, 0));
+    // (follows his hips, so a walk to the cup stays in frame)
+    const fo = golfer.model && golfer.model.focus ? g.worldToLocal(golfer.model.focus.clone()) : new THREE.Vector3(0.3, 0.95, 0);
+    tp = g.localToWorld(new THREE.Vector3(fo.x + 1.3, 1.25, fo.z + (pt ? 5.2 : 3.9))); tp.y = Math.max(tp.y, sampleH(tp.x, tp.z) + 0.8);
+    tl = g.localToWorld(new THREE.Vector3(fo.x, 0.95, fo.z));
   } else if ((state.overview && state.club === PUTTER && state.mode === 'rest' && !forceHole) || forceGreen) {
     // whole green from straight above, putt line pointing up the screen (practice 'Move flag' frames just the green)
     const gc = centroid(ourGreen); let R = 0; ourGreen.forEach(([x, z]) => R = Math.max(R, Math.hypot(x - gc[0], z - gc[1])));
@@ -3502,7 +3534,7 @@ function frame(t) {
   if (keys.ArrowLeft) aimBy(-AIM_STEP * dt * 60 * 0.6); if (keys.ArrowRight) aimBy(AIM_STEP * dt * 60 * 0.6);
   meterTick(t);
   if (state.mode === 'flight' || state.mode === 'roll') { const sub = 8, h = dt * 1.25 / sub; for (let i = 0; i < sub && (state.mode === 'flight' || state.mode === 'roll'); i++) step(h); }
-  ballMesh.position.copy(state.ball); ballMesh.position.y += 0.04 - (state.mode === 'rest' && state.roughLie && state.roughAt === state.ball.x.toFixed(2) + ',' + state.ball.z.toFixed(2) ? ROUGH_LIES[state.roughLie].sink : 0);
+  if (golfer.model && golfer.model.ballInHand && golfer.cele) ballMesh.position.copy(golfer.model.ballInHand); else ballMesh.position.copy(state.ball); if (!(golfer.model && golfer.model.ballInHand && golfer.cele)) ballMesh.position.y += 0.04 - (state.mode === 'rest' && state.roughLie && state.roughAt === state.ball.x.toFixed(2) + ',' + state.ball.z.toFixed(2) ? ROUGH_LIES[state.roughLie].sink : 0);
   const cd = camera.position.distanceTo(state.ball); const sc = camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18); ballMesh.scale.set(sc, sc, sc);
   flagCloth.tick(t / 1000, dt);
   golfer.tick(dt);
