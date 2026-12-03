@@ -335,6 +335,24 @@
   #home .empty.big { font-size: 16px; padding: 18px 4px; line-height: 1.5; } #home .empty.big .btnP { margin-top: 10px; }
   #readyList h2 { margin-top: 22px; }
   @media (max-width: 560px) { .crow .th { width: 64px; height: 46px; } .crow .cn { font-size: 16px; } .crow .btnP { font-size: 15px; padding: 9px 14px; } #home .viewSeg button { font-size: 14px; padding: 5px 12px; } }
+  /* real rounds: no restart / replay, pickers locked */
+  body.realRound #btnReset, body.realRound #cardBtn, body.realRound #hud .pinChg { display: none !important; }
+  #hud select:disabled { opacity: 0.75; cursor: default; }
+  #roundTag { font-size: 11px; font-weight: 800; color: #13260c; background: #c8f531; border-radius: 6px; padding: 1px 6px; margin-left: 4px; white-space: nowrap; }
+  #roundTag[hidden] { display: none; }
+  .kindPick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 4px; }
+  .kindPick button { text-align: left; font: inherit; color: #eef4ea; background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.22); border-radius: 12px; padding: 14px; cursor: pointer; }
+  .kindPick button:hover { border-color: #c8f531; } .kindPick b { display: block; font-size: 18px; margin-bottom: 4px; color: #f3f1e4; } .kindPick span { font-size: 13.5px; color: #c9d8cb; line-height: 1.45; }
+  @media (max-width: 520px) { .kindPick { grid-template-columns: 1fr; } }
+  .lbTabs { margin: 4px 0 12px; } .lbTbl { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  .lbTbl th { text-align: left; font-size: 12px; font-weight: 600; color: #a9c3ad; padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,0.15); }
+  .lbTbl td { padding: 7px 6px; border-bottom: 1px solid rgba(255,255,255,0.07); } .lbTbl td.sc { font-weight: 800; } .lbTbl tr.me td { background: rgba(200,245,49,0.12); }
+  .lbTbl .u { color: #ff9a8a; } .lbTbl .o { color: #9cc7ff; }
+  #pinDlg .nameIn { width: 100%; font-size: 17px; padding: 10px; margin: 6px 0 10px; }
+  .crow select.msel { font: inherit; font-size: 14px; color: #f1f4ec; background: rgba(0,0,0,0.18); border: 1.5px solid var(--line); border-radius: 9px; padding: 8px 6px; flex: none; }
+  .crow select.msel option { color: #000; } .crow .lbB, .card .lbB { flex: none; }
+  #lookBox .lkName { margin-bottom: 18px; max-width: 360px; } #lookBox .lkName input { font-family: inherit; font-size: 16px; color: #f1f4ec; background: rgba(0,0,0,0.18); border: 1.5px solid var(--line); border-radius: 9px; padding: 9px 10px; -webkit-user-select: text; user-select: text; }
+  @media (max-width: 560px) { .crow { flex-wrap: wrap; } .crow .ci { flex-basis: calc(100% - 80px); } .crow select.msel { margin-left: auto; } }
 </style>
 </head>
 <body>
@@ -382,7 +400,7 @@
 <canvas id="c"></canvas>
 
 <div id="hud" class="panel">
-  <div class="title"><select id="courseSel" class="clubname" title="Choose course"></select><select id="holeSel" title="Choose hole"></select><select id="teeSel" title="Choose tees"></select><select id="modeSel" title="Mode: Play, Practice or GPS yardages"></select><span id="hudMini"></span><button id="hudToggle" title="Collapse / expand hole info" aria-label="Collapse hole info">▴</button></div>
+  <div class="title"><select id="courseSel" class="clubname" title="Choose course"></select><select id="holeSel" title="Choose hole"></select><select id="teeSel" title="Choose tees"></select><select id="modeSel" title="Mode: Play, Practice or GPS yardages"></select><span id="roundTag" hidden title="Real round: no do-overs, holes in order, post your score at the end">Real round</span><span id="hudMini"></span><button id="hudToggle" title="Collapse / expand hole info" aria-label="Collapse hole info">▴</button></div>
   <div class="sub"><span id="holeName"></span>Par <span id="parLbl"></span> · <span id="holeLen"></span> <span id="hcpWrap">· Hcp <span id="hcpLbl"></span> </span>· <span id="dateLbl"></span> · Total <span id="totLbl">E</span></div>
   <div class="row" style="margin-top:6px">
     <div><div class="k">Stroke</div><div class="big" id="stroke">1</div></div>
@@ -457,7 +475,7 @@
 </div></div>
 <div id="pinDlg" role="dialog" aria-modal="true" aria-label="Pin sheet"><div class="inner panel" id="pinBox"></div></div>
 <div id="toast"></div>
-<div id="card"><div class="inner panel"><h2 id="cardTitle"></h2><p id="cardText"></p><div id="scorecard"></div><button id="cardBtn">Replay hole</button> <button id="cardNext" style="background:#e8b923;color:#1d1a0c;font-weight:800;border:none">Next hole ▶</button></div></div>
+<div id="card"><div class="inner panel"><h2 id="cardTitle"></h2><p id="cardText"></p><div id="scorecard"></div><button id="cardBtn">Replay hole</button> <button id="cardPost" style="display:none;background:#c8f531;color:#13260c;font-weight:800;border:none">🏆 Post round</button> <button id="cardNext" style="background:#e8b923;color:#1d1a0c;font-weight:800;border:none">Next hole ▶</button> <button id="cardExit" style="display:none">⏏ Exit</button></div></div>
 
 <script>
 // the course list lives in data/courses.json (the course builder adds to it); initRound waits for it
@@ -844,6 +862,7 @@ function renderLookCard() {
   if (+L.height && !hts.some(h => h[0] === +L.height)) hts.push([+L.height, Math.round(L.height) + ' cm']);
   const src = MYLOOK.off ? 'This is the default golfer.' : MYLOOK.auto ? 'Colours were read from your swing video. Fix anything that’s off — shade and evening light often make them look darker.' : vid ? '' : 'Upload a swing video above and the colours are read from it (re-upload if you added your swing before this was here), or pick them yourself.';
   box.innerHTML = `<h2 class="pt">My Golfer</h2><p class="pd">Make the Arcade golfer look like you. ${src}</p>
+    <label class="lkS lkName">Name on the leaderboard<input id="lkName" maxlength="24" placeholder="Your name" value="${String(PROFILE.name || '').replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';')}"></label>
     <div class="lkRow"><canvas id="lkCanvas" width="150" height="230"></canvas><div class="lkGrid">
       ${col('shirt', 'Shirt')}${col('pants', L.legs === 'shorts' ? 'Shorts' : 'Trousers')}${col('shoes', 'Shoes')}${col('skin', 'Skin')}${L.headStyle === 'bald' ? '' : col('head', { hair: 'Hair', visor: 'Visor', beanie: 'Beanie' }[L.headStyle] || 'Cap')}
       ${sel('headStyle', 'Head', [['cap', 'Cap'], ['visor', 'Visor'], ['gatsby', 'Gatsby cap'], ['beanie', 'Beanie'], ['hair', 'Hair, no hat'], ['bald', 'Bald / shaved']])}${sel('sleeves', 'Sleeves', [['short', 'Short'], ['long', 'Long']])}
@@ -851,6 +870,7 @@ function renderLookCard() {
     </div></div>
     <div class="lkAct">${vid ? '<button class="btnS" id="lkAuto">Use colours from my video</button>' : ''}${lookIsDefault() ? '' : '<button class="btnS" id="lkReset">Default golfer</button>'}<span class="lkNote">Changes show on the next hole you load.</span></div>`;
   const cv = document.getElementById('lkCanvas'); drawLookPreview(cv);
+  document.getElementById('lkName').onchange = e => { PROFILE.name = e.target.value.trim().replace(/\s+/g, ' ').slice(0, 24); saveProfile(); };
   const set = (k, v) => { if (MYLOOK.off) { MYLOOK.off = false; MYLOOK.auto = null; MYLOOK.mine = {}; } MYLOOK.mine = Object.assign({}, MYLOOK.mine || {}, { [k]: v }); saveMyLook(); };
   box.querySelectorAll('input[type=color]').forEach(inp => { inp.oninput = () => { set(inp.dataset.k, inp.value); drawLookPreview(cv); }; inp.onchange = () => renderLookCard(); });
   box.querySelectorAll('select').forEach(s => s.onchange = () => { set(s.dataset.k, s.dataset.k === 'height' ? +s.value : s.value); renderLookCard(); });
@@ -1196,12 +1216,23 @@ function markPlayed(id) { MYC[id] = new Date().toISOString(); saveMyCourses(); }
 // ROUND = { course, tee, hole, stroke, x, z, lie, done, scores, toPar, thru, at } — one saved round at a time
 let ROUND = (() => { try { return JSON.parse(localStorage.getItem('round') || 'null'); } catch (e) { return null; } })();
 let RESUME = null;                                     // the round being picked up: applied when its course and hole load
+// A real round: no restart or replay, holes in order from the first, posted to the course leaderboard at the end.
+let REAL = null;                                       // { day, at, posted } while one is being played; null = practice round
+let PROFILE = (() => { try { return JSON.parse(localStorage.getItem('profile') || 'null') || {}; } catch (e) { return {}; } })();   // { name } for the leaderboard
+function saveProfile() { try { localStorage.setItem('profile', JSON.stringify(PROFILE)); } catch (e) {} (async () => { try { const d = await userDoc('profile'); if (d) await d.set(PROFILE); } catch (e) {} })(); }
+function applyRoundUI() {
+  const real = !!REAL && MODE === 'play';
+  document.body.classList.toggle('realRound', real);
+  ['holeSel', 'courseSel', 'teeSel', 'modeSel'].forEach(id => { const e = document.getElementById(id); if (e) e.disabled = real; });
+  const t = document.getElementById('roundTag'); if (t) t.hidden = !real;
+}
 function saveRound(r) { ROUND = r; try { r ? localStorage.setItem('round', JSON.stringify(r)) : localStorage.removeItem('round'); } catch (e) {}
   (async () => { try { const d = await userDoc('round'); if (d) await d.set({ round: r || null }); } catch (e) {} })(); }
 async function loadAccountLists() {                    // another device may have played courses / left a round
   try {
     const dc = await userDoc('courses'); if (dc) { const s = await dc.get(); if (s.exists) { const v = (s.data() || {}).played || {}; let ch = false;
       for (const k in v) if (!MYC[k] || MYC[k] < v[k]) { MYC[k] = v[k]; ch = true; } if (ch) { try { localStorage.setItem('myCourses', JSON.stringify(MYC)); } catch (e) {} window.renderCards && window.renderCards(); } } }
+    const dp = await userDoc('profile'); if (dp) { const s = await dp.get(); if (s.exists && (s.data() || {}).name && !PROFILE.name) { PROFILE = { name: String(s.data().name).slice(0, 24) }; try { localStorage.setItem('profile', JSON.stringify(PROFILE)); } catch (e) {} window.renderLookCard && window.renderLookCard(); } }
     const dr = await userDoc('round'); if (dr) { const s = await dr.get(); if (s.exists) { const r = (s.data() || {}).round || null;
       if (r && (!ROUND || (r.at || '') > (ROUND.at || ''))) { ROUND = r; try { localStorage.setItem('round', JSON.stringify(r)); } catch (e) {} window.renderResume && window.renderResume(); } } }
   } catch (e) {}
@@ -1213,9 +1244,9 @@ function snapshotRound() {
   const thru = HOLES.filter(H => scores[H.num]), toPar = thru.reduce((a, H) => a + scores[H.num] - H.par, 0);
   if (!thru.length && h.stroke <= 1) return null;                       // nothing played yet
   if (HOLES.every(H => scores[H.num])) return null;                    // round finished
-  return { course: COURSE.id, tee: TEESET, hole: h.hole, stroke: h.stroke, x: +h.x.toFixed(2), z: +h.z.toFixed(2), lie: h.lie, done: h.done, scores, toPar, thru: thru.length, at: new Date().toISOString() };
+  return { course: COURSE.id, tee: TEESET, hole: h.hole, stroke: h.stroke, x: +h.x.toFixed(2), z: +h.z.toFixed(2), lie: h.lie, done: h.done, scores, toPar, thru: thru.length, real: REAL, at: new Date().toISOString() };
 }
-function keepRound() { const r = snapshotRound(); if (r) saveRound(r); }
+function keepRound() { const r = snapshotRound(); if (r) saveRound(r); else if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 function onHoleFinished() { if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 let UNITS = (() => { try { return localStorage.getItem('units') === 'm' ? 'm' : 'yd'; } catch (e) { return 'yd'; } })();
 function setUnits(u) { UNITS = u; try { localStorage.setItem('units', u); } catch (e) {} }
@@ -1317,6 +1348,7 @@ function loadPhoto(HD) {               // aerial photo for this hole, if the cou
   return new Promise(res => { const im = new Image(); const t = setTimeout(res, 6000); im.onload = () => { clearTimeout(t); PHOTO_IMG = { im, bbox: HD.photo.bbox }; res(); }; im.onerror = () => { clearTimeout(t); res(); }; im.src = HD.photo.src; });
 }
 function loadHole(num) {
+  applyRoundUI();
   if (CURRENT) { CURRENT.dispose(); CURRENT = null; }
   document.getElementById('loading').style.display = 'flex'; document.getElementById('loading').textContent = 'Building the hole…';
   const HDn = HOLES.find(h => h.num === num);
@@ -2349,6 +2381,7 @@ function finish(pickedUp) {
     document.getElementById('cardTitle').textContent = pickedUp ? 'Picked up' : nm;
     document.getElementById('cardText').innerHTML = pickedUp ? 'Max 10 strokes reached.' : `${strokes} strokes on ${PIN_NOTE ? 'the pin-sheet flag' : "today's pin"} & wind.` + (best ? `<br>Your best today: ${best}` : '');
     document.getElementById('card').style.display = 'flex';
+    try { window.roundCard && window.roundCard(); } catch (e) {}
   }, pickedUp ? 200 : 1200);
   if (!pickedUp) toast(nm, '', 1400);
   updateUI();
@@ -3104,7 +3137,7 @@ window.__golf = { pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, bu
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
 // for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
 window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
-  return { hole: HD.num, stroke: mid ? Math.max(1, state.stroke - 1) : state.stroke, x: mid ? state.prev.x : state.ball.x, z: mid ? state.prev.z : state.ball.z, lie: mid ? state.prev.lie : state.lie, done: state.done }; };
+  return { hole: HD.num, stroke: mid && !REAL ? Math.max(1, state.stroke - 1) : state.stroke, x: mid ? state.prev.x : state.ball.x, z: mid ? state.prev.z : state.ball.z, lie: mid ? state.prev.lie : state.lie, done: state.done }; };
 if (RESUME && RESUME.course === COURSE.id && RESUME.hole === HD.num && MODE === 'play' && !RESUME.done && RESUME.stroke > 1) {
   state.stroke = RESUME.stroke; placeBall(RESUME.x, RESUME.z, RESUME.lie); camSnap = true;
 }
@@ -3202,8 +3235,10 @@ function renderCards() {
         <div class="ci"><div class="cn">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div>
         <div class="cm">${esc(c.loc || '')}${c.loc ? ' · ' : ''}${c.holes} holes · Par ${c.par}${yds ? ' · ' + yds.toLocaleString() + ' yds' : ''}</div>
         <div class="lastP">Played ${esc(fmtPlayed(MYC[c.id]))}${cont ? ' · round in progress' : ''}</div></div>
-        <button class="btnP">${cont ? 'Continue' : 'Play'}</button>`;
+        <button class="btnS lbB" title="Leaderboard">🏆</button><select class="msel" title="Mode">${modeOptions(MODE)}</select><button class="btnP">${cont ? 'Continue' : 'Play'}</button>`;
       d.querySelector('.btnP').onclick = () => cont ? resumeRound() : playFromHome(c.id, 1);
+      d.querySelector('.msel').onchange = e => { setMode(e.target.value); renderCards(); };
+      d.querySelector('.lbB').onclick = () => showLeaderboard(c.id, 'today');
       box.appendChild(d);
     });
     return;
@@ -3221,12 +3256,13 @@ function renderCards() {
         ? `<b>Green sections ${esc(sheetSections(PINS[c.id]).join(' · '))}</b> · ${todaySection(c.id) === undefined ? 'today’s section not set' : todaySection(c.id) === null ? 'random flags today' : 'Section ' + esc(todaySection(c.id)) + ' today'}`
         : `<b>${esc(PINS[c.id].name || 'Pin sheet')}</b>${PINS[c.id].date ? ' · ' + esc(fmtPinDate(PINS[c.id].date)) : ''} · ${Object.keys(PINS[c.id].holes).length} flags`}</span>${pinSheet(c.id) && PINS[c.id].type === 'sections' ? '<button class="btnS secBtn">Today’s section</button>' : ''}<button class="btnS pinBtn">${pinSheet(c.id) ? 'Edit pin sheet' : 'Upload pin sheet'}</button></div>
       <div class="picks"><label>Hole<select class="hsel">${opts}</select></label>${c.teeTotals ? `<label>Tees<select class="tsel">${tees}</select></label>` : '<span></span>'}<label>Mode<select class="msel">${modeOptions(MODE)}</select></label></div>
-      <div class="gap"></div><button class="btnP playBtn">Play</button></div>`;
+      <div class="gap"></div><button class="btnS lbB" style="margin-bottom:10px">🏆 Leaderboard</button><button class="btnP playBtn">Play</button></div>`;
     const sel = d.querySelector('.hsel'), tsel = d.querySelector('.tsel'), msel = d.querySelector('.msel');
     if (tsel) tsel.onchange = () => { setTeeSet(tsel.value); renderCards(); };
     msel.onchange = () => { setMode(msel.value); renderCards(); };
     d.querySelector('.playBtn').onclick = () => playFromHome(c.id, +sel.value);
     d.querySelector('.pinBtn').onclick = () => openPinDlg(c);
+    d.querySelector('.lbB').onclick = () => showLeaderboard(c.id, 'today');
     if (d.querySelector('.secBtn')) d.querySelector('.secBtn').onclick = () => askSection(c);
     box.appendChild(d);
   });
@@ -3245,7 +3281,7 @@ function renderResume() {
   if (!c) { box.innerHTML = ''; return; }
   const n = c.holes || 18, next = r.done ? r.hole + 1 : r.hole, tp = r.toPar === 0 ? 'E' : (r.toPar > 0 ? '+' : '') + r.toPar;
   const where = next > n ? 'last hole' : `Hole ${next}` + (!r.done && r.stroke > 1 ? ` · shot ${r.stroke}` : '');
-  box.innerHTML = `<div class="resume"><div class="rt"><div class="rh">Round in progress</div><div class="rc">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div>
+  box.innerHTML = `<div class="resume"><div class="rt"><div class="rh">${r.real ? '🏆 Real round in progress' : 'Round in progress'}</div><div class="rc">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div>
     <div class="rs">${where}${r.thru ? ` · ${tp} thru ${r.thru}` : ''} · ${esc(TEE_NAMES[r.tee] || '')} tees · left ${esc(fmtPlayed(r.at))}</div></div>
     <button class="btnP" id="rsGo">Continue round</button><button class="btnS" id="rsEnd">End round</button></div>`;
   document.getElementById('rsGo').onclick = resumeRound;
@@ -3258,16 +3294,104 @@ function resumeRound() {
   const r = ROUND; if (!r || !COURSES.some(c => c.id === r.course)) return;
   const c = COURSES.find(x => x.id === r.course), last = Math.max(...Array.from({ length: c.holes || 18 }, (_, i) => i + 1));
   setMode('play'); if (r.tee) setTeeSet(r.tee);
-  RESUME = r; playFromHome(r.course, r.done ? Math.min(last, r.hole + 1) : r.hole);
+  RESUME = r; REAL = r.real || null; playFromHome(r.course, r.done ? Math.min(last, r.hole + 1) : r.hole);
 }
-function exitRound() { try { keepRound(); } catch (e) {} showHome(); }
+function exitRound() { try { keepRound(); } catch (e) {} REAL = null; applyRoundUI(); showHome(); }
 // leaving the app mid-round keeps it too
 window.addEventListener('pagehide', () => { try { keepRound(); } catch (e) {} });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') try { keepRound(); } catch (e) {} });
-function playFromHome(id, hole) {
+async function playFromHome(id, hole) {
+  if (!RESUME) {
+    REAL = null;
+    if (MODE === 'play') {
+      const c = COURSES.find(x => x.id === id), kind = c ? await askRoundKind(c) : 'practice';
+      if (!kind) return;                                                 // closed the question: stay on the home screen
+      if (kind === 'real') { REAL = { day: todayKey(), at: new Date().toISOString() }; hole = 1; }
+    }
+  }
   document.getElementById('home').classList.remove('on');
   loadCourse(id, hole);
 }
+function dlgOpen(build) {                     // the shared pop-up (pin sheets, sections, round type, leaderboard)
+  const dlg = document.getElementById('pinDlg'), box = document.getElementById('pinBox'); box.textContent = '';
+  const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const close = () => dlg.classList.remove('on');
+  build(box, el, close); dlg.onclick = e => { if (e.target === dlg) { close(); dlg.dispatchEvent(new Event('dismiss')); } }; dlg.classList.add('on'); dlg.scrollTop = 0;
+  return dlg;
+}
+function askRoundKind(c) {
+  return new Promise(res => {
+    let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    const dlg = dlgOpen((box, el, close) => {
+      box.append(el('h3', '', c.club || c.label), el('p', 'pd2', 'What kind of round?'));
+      const row = el('div', 'kindPick');
+      const a = el('button'); a.innerHTML = '<b>Practice round</b><span>Restart and replay holes as you like, start on any hole. Scores aren’t posted.</span>';
+      const b = el('button'); b.innerHTML = '<b>🏆 Real round</b><span>No do-overs. Play every hole in order from the 1st, then post your score to the course leaderboard.</span>';
+      a.onclick = () => { close(); fin('practice'); }; b.onclick = () => { close(); fin('real'); };
+      row.append(a, b);
+      const act = el('div', 'pinAct'), x = el('button', 'btnS', 'Cancel'); x.onclick = () => { close(); fin(null); }; act.append(x);
+      box.append(row, act);
+    });
+    dlg.addEventListener('dismiss', () => fin(null), { once: true });
+  });
+}
+const fmtPar = n => n === 0 ? 'E' : (n > 0 ? '+' : '') + n;
+// end of a real round: post it (asks for a name the first time)
+function postRound() {
+  if (!REAL || REAL.posted || !COURSE || !HOLES.every(H => SCORES[H.num])) return;
+  const total = HOLES.reduce((a, H) => a + SCORES[H.num], 0), toPar = HOLES.reduce((a, H) => a + SCORES[H.num] - H.par, 0), cid = COURSE.id;
+  dlgOpen((box, el, close) => {
+    box.append(el('h3', '', '🏆 Post your round'), el('p', 'pd2', `${courseLabel()} · ${total} strokes (${fmtPar(toPar)}) from the ${(TEE_NAMES[TEESET] || '').toLowerCase()} tees.`));
+    const lab = el('label', 'pd2', 'Name on the leaderboard'), inp = el('input', 'nameIn'); inp.maxLength = 24; inp.value = PROFILE.name || ''; inp.placeholder = 'Your name';
+    const msg = el('div'); msg.id = 'pinMsg';
+    const act = el('div', 'pinAct'), go = el('button', 'btnP', 'Post round'), x = el('button', 'btnS', 'Not now');
+    x.onclick = close;
+    go.onclick = async () => {
+      const name = inp.value.trim().replace(/\s+/g, ' ').slice(0, 24); if (!name) { msg.textContent = 'Enter a name for the leaderboard.'; inp.focus(); return; }
+      if (name !== PROFILE.name) { PROFILE.name = name; saveProfile(); window.renderLookCard && window.renderLookCard(); }
+      go.disabled = true; msg.textContent = 'Posting…';
+      try {
+        const db = await dbReady, user = await userReady, uid = user && await user.id(); if (!db || !uid) throw new Error('offline');
+        const scores = {}; HOLES.forEach(H => scores[String(H.num)] = SCORES[H.num]);
+        await db.collection('leaderboard').add({ uid, name, course: cid, tee: TEESET, holes: HOLES.length, total, toPar, scores, day: REAL.day, at: new Date().toISOString() });
+        REAL.posted = true; document.getElementById('cardPost').style.display = 'none'; close(); showLeaderboard(cid, 'today');
+      } catch (e) { go.disabled = false; msg.textContent = 'Couldn’t post the round' + (e && e.message === 'offline' ? ' (you may be offline).' : '. Try again.'); }
+    };
+    act.append(go, x, msg); box.append(lab, inp, act); setTimeout(() => inp.focus(), 50);
+  });
+}
+window.postRound = postRound;
+// the hole-finished card: in a real round, the last hole offers Post round
+window.roundCard = () => {
+  const real = !!REAL && MODE === 'play', done = !!COURSE && HOLES.every(H => SCORES[H.num]);
+  const b = document.getElementById('cardPost'); b.style.display = real && done && !REAL.posted ? 'inline-block' : 'none'; b.onclick = postRound;
+  const cur = +document.getElementById('holeSel').value, last = !HOLES.some(H => H.num === cur + 1), x = document.getElementById('cardExit');   // last hole: a way back to the home screen
+  if (last) document.getElementById('cardNext').style.display = 'none';
+  x.style.display = last ? 'inline-block' : 'none'; x.onclick = () => { document.getElementById('card').style.display = 'none'; exitRound(); };
+  if (real && done) { const t = HOLES.reduce((a, H) => a + SCORES[H.num], 0), tp = HOLES.reduce((a, H) => a + SCORES[H.num] - H.par, 0);
+    document.getElementById('cardText').innerHTML += `<br><b>Round finished: ${t} (${fmtPar(tp)})</b>` + (REAL.posted ? ' · posted' : ''); }
+};
+async function showLeaderboard(id, tab) {
+  const c = COURSES.find(x => x.id === id); if (!c) return;
+  tab = tab || 'today';
+  dlgOpen(async (box, el, close) => {
+    box.append(el('h3', '', '🏆 ' + (c.club || c.label) + (c.course ? ' · ' + c.course : '')));
+    const seg = el('div', 'seg lbTabs'); [['today', 'Today'], ['all', 'All time']].forEach(([k, t]) => { const b = el('button', k === tab ? 'on' : '', t); b.onclick = () => showLeaderboard(id, k); seg.append(b); });
+    const body = el('div', '', 'Loading…'), act = el('div', 'pinAct'), x = el('button', 'btnS', 'Close'); x.onclick = close; act.append(x);
+    box.append(seg, el('p', 'pd2', tab === 'today' ? 'Today’s pins and wind are the same for everyone. Real rounds only.' : 'Best real rounds on this course.'), body, act);
+    try {
+      const db = await dbReady, user = await userReady, uid = user ? await user.id() : null; if (!db) throw new Error('offline');
+      const snap = await db.collection('leaderboard').where('course', '==', id).limit(1000).get();
+      let rows = snap.docs.map(d => d.data()).filter(r => tab !== 'today' || r.day === todayKey());
+      rows.sort((a, b) => a.toPar - b.toPar || a.total - b.total || String(a.at).localeCompare(String(b.at)));
+      rows = rows.slice(0, 100);
+      if (!rows.length) { body.textContent = tab === 'today' ? 'No rounds posted today yet. Play a real round to get on the board.' : 'No rounds posted yet.'; return; }
+      body.innerHTML = `<table class="lbTbl"><tr><th>#</th><th>Golfer</th><th>Score</th><th>Strokes</th><th>Tees</th>${tab === 'all' ? '<th>Date</th>' : ''}</tr>` +
+        rows.map((r, i) => `<tr class="${r.uid === uid ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td class="sc ${r.toPar < 0 ? 'u' : r.toPar > 0 ? 'o' : ''}">${fmtPar(r.toPar)}</td><td>${r.total}</td><td>${esc(TEE_NAMES[r.tee] || r.tee || '')}</td>${tab === 'all' ? `<td>${esc(fmtPlayed(r.at))}</td>` : ''}</tr>`).join('') + '</table>';
+    } catch (e) { body.textContent = 'Can’t load the leaderboard right now.'; }
+  });
+}
+window.showLeaderboard = showLeaderboard;
 let reqUnsub = null, reqTimer = null;
 async function watchRequests() {
   if (reqUnsub) return;
@@ -3398,6 +3522,7 @@ window.addEventListener('hashchange', () => {
   const h = (location.hash || '').slice(1);
   if (h === 'courses' || h === '') { if (!document.getElementById('home').classList.contains('on')) exitRound(); return; }
   const m = /^(.*)-(\d{1,2})$/.exec(h);
+  if (REAL) return;
   if (m && COURSES.some(c => c.id === m[1]) && !(COURSE && COURSE.id === m[1] && CURRENT && document.getElementById('holeSel').value == m[2])) playFromHome(m[1], +m[2]);
 });
 function renderBag() {

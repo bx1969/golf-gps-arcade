@@ -3,7 +3,8 @@ rules_version = '2';
 //   reports/{uid}, requests/{uid}  - everyone signed in can read the shared list; each person writes only their own doc
 //   weather/{course}               - read-only for the app; written by the weatherHourly function (admin SDK)
 //   builds/{osm}                   - course builds; read-only for the app; written by the functions and the build workflow
-//   data/users/{uid}/{doc}         - each person's own settings (bag, swing, look, pin sheets), private to them
+//   data/users/{uid}/{doc}         - each person's own settings (bag, swing, look, pin sheets, courses, round, name), private to them
+//   leaderboard/{id}               - posted real rounds: public to read, add-only
 // Every visitor is signed in anonymously by public/firebase-shim.js.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -27,6 +28,22 @@ service cloud.firestore {
     match /weather/{course} {
       allow read: if true;
       allow write: if false;
+    }
+    // Posted real rounds. Anyone can read the boards; a signed-in player can add their own rounds, never change or delete one.
+    match /leaderboard/{id} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'course', 'tee', 'holes', 'total', 'toPar', 'scores', 'day', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24
+        && request.resource.data.course is string && request.resource.data.course.size() <= 80
+        && request.resource.data.tee is string && request.resource.data.tee.size() <= 20
+        && request.resource.data.holes is int && request.resource.data.holes >= 1 && request.resource.data.holes <= 36
+        && request.resource.data.total is int && request.resource.data.total >= request.resource.data.holes && request.resource.data.total <= request.resource.data.holes * 11
+        && request.resource.data.toPar is int
+        && request.resource.data.scores is map && request.resource.data.scores.size() == request.resource.data.holes
+        && request.resource.data.day is string && request.resource.data.day.size() == 10
+        && request.resource.data.at is string;
+      allow update, delete: if false;
     }
     match /data/users/{uid}/{doc} {
       allow read, write: if isSelf(uid);
