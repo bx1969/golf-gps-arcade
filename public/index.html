@@ -1826,7 +1826,7 @@ const weatherFX = (() => {
     });
   }
   if (Math.max(windSpeed, windGust) * 2.237 >= 8) {   // leaves: more the windier it is; they ride the wind (including gusts) and tumble
-    const n = Math.round(0.3 * Math.min(220, 45 + (Math.max(windSpeed, windGust) * 2.237 - 8) * 9)), R = 22;   // 30% of the first version: a few leaves, not a flurry
+    const n = Math.max(4, Math.round(0.1 * Math.min(220, 45 + (Math.max(windSpeed, windGust) * 2.237 - 8) * 9))), R = 22;   // 10% of the first version: the odd leaf going by
     const sh = new THREE.Shape(); sh.moveTo(0, -0.13); sh.quadraticCurveTo(0.09, -0.03, 0, 0.13); sh.quadraticCurveTo(-0.09, -0.03, 0, -0.13);
     const mesh = new THREE.InstancedMesh(new THREE.ShapeGeometry(sh), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), n);
     mesh.frustumCulled = false; scene.add(mesh);
