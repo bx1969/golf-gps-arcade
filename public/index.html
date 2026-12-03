@@ -85,7 +85,8 @@
   #toast small { display: block; font-size: 15px; font-weight: 600; margin-top: 6px; }
   #views { top: auto; bottom: 14px; right: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
   #help { display: none; z-index: 6; } #help.show { display: block; }
-  #helpBtn { position: fixed; z-index: 6; bottom: 14px; left: 90px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); background: rgba(16,30,22,0.78); color: #fff; font: 700 15px system-ui; cursor: pointer; }
+  #helpBtn { position: fixed; z-index: 6; bottom: 14px; left: 90px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); background: rgba(16,30,22,0.78); color: #fff; font: 700 15px/1 system-ui; cursor: pointer;
+    padding: 0; display: flex; align-items: center; justify-content: center; -webkit-appearance: none; appearance: none; }   /* the ? dead centre (iOS pads buttons) */
   #help.show { position: fixed; bottom: 52px; left: 90px; padding: 8px 12px; font-size: 11px; color: #c9dccf; line-height: 1.5; max-width: 230px; }
   #card { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); }
   #card .inner { padding: 22px 26px; text-align: center; min-width: 280px; position: static; }
@@ -112,6 +113,9 @@
     #map { width: 72px; height: 150px; }
     #windDial { flex-direction: column; gap: 1px; font-size: 11px; margin-top: 3px; } #windDial svg { width: 26px; height: 26px; } #windDialTxt { text-align: center; }
     #help { display: none; }
+    #helpBtn { left: auto; right: 10px; bottom: 76px; width: 32px; height: 32px; }   /* phones: bottom right, just above the control bar */
+    #hud .title { flex-wrap: wrap; row-gap: 3px; }                               /* phones: course name on its own line, hole / tees / mode below */
+    #hud .title #courseSel { flex: 1 0 100%; max-width: none; }
     #controls { left: 8px; right: 8px; bottom: 8px; transform: none; gap: 4px; padding: 7px; justify-content: space-between; border-radius: 12px; }
     #controls .group { gap: 4px; }
     button { padding: 9px 10px; }
@@ -342,6 +346,7 @@
   #hud select:disabled { opacity: 0.75; cursor: default; }
   #roundTag { font-size: 11px; font-weight: 800; color: #13260c; background: #c8f531; border-radius: 6px; padding: 1px 6px; margin-left: 4px; white-space: nowrap; }
   #roundTag[hidden] { display: none; }
+  .kindTeeL { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-size: 14px; color: #c9d8cb; } .kindTee { font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.25); } .kindTee option { color: #000; }
   .kindPick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 4px; }
   .kindPick button { text-align: left; font: inherit; color: #eef4ea; background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.22); border-radius: 12px; padding: 14px; cursor: pointer; }
   .kindPick button:hover { border-color: #c8f531; } .kindPick b { display: block; font-size: 18px; margin-bottom: 4px; color: #f3f1e4; } .kindPick span { font-size: 13.5px; color: #c9d8cb; line-height: 1.45; }
@@ -826,9 +831,11 @@ function saveMyLook() {
 // a new video: take its colours, keep your build and height
 function lookFromNewVideo() { const a = autoLook(); if (!a) return false; MYLOOK.auto = a; const m = MYLOOK.mine || {}; MYLOOK.mine = {}; ['build', 'height'].forEach(k => { if (m[k] != null) MYLOOK.mine[k] = m[k]; }); MYLOOK.off = false; saveMyLook(); return true; }
 // ---------- the golfer model (models/golfer_*.glb): loading, shared by the game and the My golfer preview ----------
-function loadGolferGLTF(shorts) {
+// which golfer: My golfer → Golfer (stored as 'legs' for the built figure: anything but shorts draws trousers on it)
+const golferKind = L => ['shorts', 'polo', 'woman'].includes(L.legs) ? L.legs : 'pants';
+function loadGolferGLTF(kind) {
   if (!THREE.GLTFLoader || window.__noGolferModel) return Promise.reject(new Error('no loader'));
-  const file = 'models/golfer_' + (shorts ? 'shorts' : 'pants') + '.glb', C = window.__golferGLTF || (window.__golferGLTF = {});
+  const file = 'models/golfer_' + kind + '.glb', C = window.__golferGLTF || (window.__golferGLTF = {});
   if (!C[file]) { const ld = new THREE.GLTFLoader(); if (THREE.MeshoptDecoder) ld.setMeshoptDecoder(THREE.MeshoptDecoder); C[file] = new Promise((res, rej) => ld.load(file, res, undefined, rej))
     .then(g => { g.orig = {}; g.scene.traverse(o => { if (o.isMesh) g.orig[o.name] = o.material; });
       // where a hat sits, in the head bone's own frame, measured in the rest pose: centre of the skull, up through the crown, face forward
@@ -883,7 +890,8 @@ function dressGolfer(root, LK, orig) {
     for (let i = 0; i < a.length; i += 4) { const L = Math.min(255, (0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2]) * f); a[i] = a[i + 1] = a[i + 2] = L; }
     x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.flipY = tex.flipY; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; return t; };
   const pick = k => { const h = String(LK[k] || '').toLowerCase(); return h && h !== LOOK_DEF[k] ? h : null; };
-  const tintFor = n => /Top|Sweater/i.test(n) ? pick('shirt') : /Bottom|Pants/i.test(n) ? pick('pants') : /Shoe/i.test(n) ? pick('shoes') : /^(Ch\d+_)?Hair$/i.test(n) && LK.headStyle === 'hair' ? pick('head') : null;
+  // (the polo golfer's jeans become plain chinos unless you pick a colour)
+  const tintFor = n => /Top|Sweater|Shirt/i.test(n) ? pick('shirt') : /Bottom|Pants/i.test(n) ? pick('pants') || (/^Ch01_/.test(n) ? '#b8a47e' : null) : /Shoe|Sneaker/i.test(n) ? pick('shoes') : /^(Ch\d+_)?Hair$/i.test(n) && LK.headStyle === 'hair' ? pick('head') : null;
   // skin keeps its texture (lips, brows, shading) and is shifted toward your skin colour: the texture is multiplied by the ratio of your
   // colour to the skin's own average colour where the body's vertices sample it
   const skinRatio = (tex, geo, hex) => { const im = tex.image, c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
@@ -908,7 +916,7 @@ const GP = { seq: 0 };
 function drawLookPreview(cv) {
   const same = GP.shown && GP.cv === cv; drawLookPreview2D(cv, same);
   const L = lookNow(), my = ++GP.seq; clearTimeout(GP.tm);
-  GP.tm = setTimeout(() => loadGolferGLTF(L.legs === 'shorts').then(g => {
+  GP.tm = setTimeout(() => loadGolferGLTF(golferKind(L)).then(g => {
     if (my !== GP.seq || !THREE.cloneSkinned || !cv.isConnected) return;
     if (!GP.r) { try { GP.r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch (e) { return; }
       GP.r.outputColorSpace = THREE.SRGBColorSpace; GP.scene = new THREE.Scene();
@@ -975,8 +983,8 @@ function renderLookCard() {
   box.innerHTML = `<h2 class="pt">My Golfer</h2><p class="pd">Make the Arcade golfer look like you. ${src}</p>
     <label class="lkS lkName">Name on the leaderboard<input id="lkName" maxlength="24" placeholder="Your name" value="${String(PROFILE.name || '').replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';')}"></label>
     <div class="lkRow"><canvas id="lkCanvas" width="150" height="230"></canvas><div class="lkGrid">
-      ${sel('legs', 'Golfer', [['pants', 'Sweater & trousers'], ['shorts', 'T-shirt & shorts']])}
-      ${col('shirt', L.legs === 'shorts' ? 'Shirt' : 'Sweater')}${col('pants', L.legs === 'shorts' ? 'Shorts' : 'Trousers')}${col('shoes', 'Shoes')}${col('skin', 'Skin')}${col('head', { hair: 'Hair', visor: 'Visor', beanie: 'Beanie', gatsby: 'Cap' }[L.headStyle] || 'Cap')}
+      ${sel('legs', 'Golfer', [['pants', 'Sweater & trousers'], ['shorts', 'T-shirt & shorts'], ['polo', 'Polo & chinos'], ['woman', 'Woman · zip top & leggings']])}
+      ${col('shirt', { shorts: 'Shirt', polo: 'Polo', woman: 'Top', pants: 'Sweater' }[golferKind(L)])}${col('pants', { shorts: 'Shorts', woman: 'Leggings' }[golferKind(L)] || 'Trousers')}${col('shoes', 'Shoes')}${col('skin', 'Skin')}${col('head', { hair: 'Hair', visor: 'Visor', beanie: 'Beanie', gatsby: 'Cap' }[L.headStyle] || 'Cap')}
       ${sel('headStyle', 'Head', [['cap', 'Cap'], ['visor', 'Visor'], ['gatsby', 'Gatsby cap'], ['beanie', 'Beanie'], ['hair', 'No hat']])}${sel('height', 'Height', hts)}
     </div></div>
     <div class="lkAct">${vid ? '<button class="btnS" id="lkAuto">Use colours from my video</button>' : ''}${lookIsDefault() ? '' : '<button class="btnS" id="lkReset">Default golfer</button>'}<span class="lkNote">Changes show on the next hole you load.</span></div>`;
@@ -3241,7 +3249,7 @@ const golfer = (function () {
   (function loadModel() {
     if (!THREE.GLTFLoader || window.__noGolferModel) return;
     // two golfers: trousers and a sweater (the default), or shorts and a T-shirt (My golfer → Shorts)
-    loadGolferGLTF(shorts).then(setupModel).catch(e => console.warn('golfer model', e));
+    loadGolferGLTF(golferKind(LK)).then(setupModel).catch(e => console.warn('golfer model', e));
   })();
   function setupModel(gltf) {
     const root = gltf.scene, hold = new THREE.Group(); hold.add(root); grp.add(hold); hold.rotation.y = Math.PI / 2;   // the capture faces -x with the target at +z
@@ -3900,8 +3908,13 @@ function askRoundKind(c) {
       box.append(el('h3', '', c.club || c.label), el('p', 'pd2', 'What kind of round?'));
       const row = el('div', 'kindPick');
       const a = el('button'); a.innerHTML = '<b>Practice round</b><span>Restart and replay holes as you like, start on any hole. Scores aren’t posted.</span>';
-      const b = el('button'); b.innerHTML = '<b>🏆 Real round</b><span>No do-overs. Play every hole in order from the 1st, then post your score to the course leaderboard.</span>';
-      a.onclick = () => { close(); fin('practice'); }; b.onclick = () => { close(); fin('real'); };
+      const b = el('button'); b.innerHTML = '<b>🏆 Real round</b><span>No do-overs. Play every hole in order from the 1st from the tees above (they can’t change once you start), then post your score to the course leaderboard.</span>';
+      // a real round can't change tees once it starts, so they're chosen here
+      let tsel = null;
+      if (c.teeTotals) { const tees = Object.keys(TEE_NAMES).filter(k => c.teeTotals[k]);
+        if (tees.length > 1) { tsel = el('select', 'kindTee'); tsel.innerHTML = tees.map(k => `<option value="${k}"${k === (c.teeTotals[TEESET] ? TEESET : 'back') ? ' selected' : ''}>${TEE_NAMES[k]} tees · ${c.teeTotals[k].toLocaleString()} yds</option>`).join(''); } }
+      a.onclick = () => { if (tsel) setTeeSet(tsel.value); close(); fin('practice'); }; b.onclick = () => { if (tsel) setTeeSet(tsel.value); close(); fin('real'); };
+      if (tsel) { const lb = el('label', 'kindTeeL', 'Tees '); lb.append(tsel); box.append(lb); }
       row.append(a, b);
       const act = el('div', 'pinAct'), x = el('button', 'btnS', 'Cancel'); x.onclick = () => { close(); fin(null); }; act.append(x);
       box.append(row, act);
