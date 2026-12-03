@@ -353,6 +353,8 @@
   .crow select.msel option { color: #000; } .crow .lbB, .card .lbB { flex: none; }
   #lookBox .lkName { margin-bottom: 18px; max-width: 360px; } #lookBox .lkName input { font-family: inherit; font-size: 16px; color: #f1f4ec; background: rgba(0,0,0,0.18); border: 1.5px solid var(--line); border-radius: 9px; padding: 9px 10px; -webkit-user-select: text; user-select: text; }
   @media (max-width: 560px) { .crow { flex-wrap: wrap; } .crow .ci { flex-basis: calc(100% - 80px); } .crow select.msel { margin-left: auto; } }
+  #liePic { display: block; margin-top: 3px; } #liePic svg { width: 66px; height: 42px; display: block; border-radius: 6px; background: linear-gradient(#9cc6e8, #cfe3f1 55%); }
+  @media (max-width: 720px) { #liePic svg { width: 50px; height: 32px; } }
 </style>
 </head>
 <body>
@@ -405,7 +407,7 @@
   <div class="row" style="margin-top:6px">
     <div><div class="k">Stroke</div><div class="big" id="stroke">1</div></div>
     <div><div class="k">To pin</div><div class="big" id="toPin">—</div></div>
-    <div><div class="k">Lie</div><div class="big" id="lie" style="font-size:16px;padding-top:4px">Tee</div></div>
+    <div><div class="k">Lie</div><div class="big" id="lie" style="font-size:16px;padding-top:4px">Tee</div><span id="liePic" hidden></span></div>
   </div>
   <div id="wind" style="display:none"><svg id="windArrow" viewBox="-13 -13 26 26"><g id="windG"></g></svg><span id="windTxt"></span></div>
   <div class="sub" id="elev"></div>
@@ -1244,7 +1246,7 @@ function snapshotRound() {
   const thru = HOLES.filter(H => scores[H.num]), toPar = thru.reduce((a, H) => a + scores[H.num] - H.par, 0);
   if (!thru.length && h.stroke <= 1) return null;                       // nothing played yet
   if (HOLES.every(H => scores[H.num])) return null;                    // round finished
-  return { course: COURSE.id, tee: TEESET, hole: h.hole, stroke: h.stroke, x: +h.x.toFixed(2), z: +h.z.toFixed(2), lie: h.lie, done: h.done, scores, toPar, thru: thru.length, real: REAL, at: new Date().toISOString() };
+  return { course: COURSE.id, tee: TEESET, hole: h.hole, stroke: h.stroke, x: +h.x.toFixed(2), z: +h.z.toFixed(2), lie: h.lie, done: h.done, scores, toPar, thru: thru.length, real: REAL, rough: h.rough || null, at: new Date().toISOString() };
 }
 function keepRound() { const r = snapshotRound(); if (r) saveRound(r); else if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 function onHoleFinished() { if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
@@ -2215,6 +2217,40 @@ function pickClub() {
   for (let k = bag.length - 1; k >= 0; k--) { const i = bag[k]; if (bagYds(CLUBS[i][0]) + (i < 3 ? 15 : 8) >= d) return i === 0 && s !== S_TEE && bag[k - 1] !== undefined ? bag[k - 1] : i; }
   const off = bag.filter(i => i !== 0); return s === S_TEE || !off.length ? bag[0] : off[0];
 }
+// ---------- lies in the rough: each time the ball stops in the rough it's sitting up, a flyer, or sitting down ----------
+// Compared with the same shot from the fairway: sitting up plays about normal and a touch higher; a flyer (grass between club
+// and ball, little spin) comes out lower and goes about 10% farther; sitting down (grass wrapped round the ball) loses about
+// 15% and most of its spin, and is harder to start on line. sink: how far the ball sits down in the grass (m).
+const ROUGH_LIES = {
+  up:    { name: 'Rough · sitting up',   p: 0.40, speed: 1.00, CL: 1.05, launch: 1.5, spin: 0.7, err: 1.15, check: 0.30, sink: -0.012 },
+  flyer: { name: 'Rough · flyer',        p: 0.35, speed: 1.13, CL: 0.70, launch: -1.2, spin: 0.08, err: 1.30, check: 0.45, sink: 0.012 },
+  down:  { name: 'Rough · sitting down', p: 0.25, speed: 0.93, CL: 0.85, launch: -0.5, spin: 0.30, err: 1.50, check: 0.40, sink: 0.03 },
+};
+// side-on picture of a rough lie, target to the right. Grass is drawn as blades; blades in front of the ball are drawn over it.
+function liePicSVG(kind) {
+  const W = 66, H = 42, G = 38, R = 8, rnd = (i => () => (i = (i * 9301 + 49297) % 233280) / 233280)(7);
+  const blades = (x0, x1, top, n, col) => { let d = ''; for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + rnd() * 0.8) / n, h = (G - top) * (0.75 + rnd() * 0.35), lean = (rnd() - 0.5) * 5;
+    d += `<path d="M${(x - 1.1).toFixed(1)} ${G} Q${(x + lean * 0.4).toFixed(1)} ${(G - h * 0.6).toFixed(1)} ${(x + lean).toFixed(1)} ${(G - h).toFixed(1)} Q${(x + lean * 0.4 + 0.6).toFixed(1)} ${(G - h * 0.6).toFixed(1)} ${(x + 1.1).toFixed(1)} ${G}Z" fill="${col}"/>`; } return d; };
+  const top = 22, cx = 33;
+  // ball height: sitting up = 65% of the ball above the deep grass; flyer = mostly clear; sitting down = deep in it, only the top shows
+  const cy = kind === 'up' ? top - R + 2 * R * 0.35 : kind === 'flyer' ? top - R + 2 * R * 0.5 : G - R + 1;
+  let back = blades(0, W, top + 3, 18, '#3c7f35'), front = blades(0, W, top, 16, '#5aa84c');
+  if (kind === 'flyer') back += blades(cx - R - 7, cx - R + 4, cy - R - 4, 7, '#4f9a43');           // grass caught behind the ball, between club and ball
+  if (kind === 'down') front += blades(cx - R - 2, cx + R + 2, cy - R + 1.5, 9, '#5aa84c');           // grass closing round it
+  const ball = `<circle cx="${cx}" cy="${cy.toFixed(1)}" r="${R}" fill="#fafafa" stroke="#9a9a9a" stroke-width="0.8"/><circle cx="${cx - 2.5}" cy="${(cy - 2.8).toFixed(1)}" r="2.2" fill="#fff"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${kind}"><rect y="${G}" width="${W}" height="${H - G}" fill="#4a3a26"/>${back}${ball}${front}</svg>`;
+}
+function roughLie() {
+  const b = state.ball; if (surfAt(b.x, b.z) !== S_ROUGH) return null;
+  const key = b.x.toFixed(2) + ',' + b.z.toFixed(2);
+  if (state.roughAt !== key) {                      // the ball has come to rest somewhere new: deal it a lie
+    state.roughAt = key;
+    if (state.roughNext && ROUGH_LIES[state.roughNext]) state.roughLie = state.roughNext;
+    else { let r = Math.random(); state.roughLie = 'down'; for (const k in ROUGH_LIES) { r -= ROUGH_LIES[k].p; if (r < 0) { state.roughLie = k; break; } } }
+    state.roughNext = null;
+  }
+  return ROUGH_LIES[state.roughLie];
+}
 function placeBall(x, z, newLie) {
   state.ball.set(x, sampleH(x, z), z); state.vel.set(0, 0, 0); state.mode = 'rest';
   state.lie = newLie !== undefined ? newLie : surfAt(x, z);
@@ -2237,7 +2273,8 @@ function swing(power, acc) {
   const cl = CLUBS[state.club]; const s = surfAt(state.ball.x, state.ball.z);
   state.prev = { x: state.ball.x, z: state.ball.z, lie: s };
   const over = Math.max(0, power - 1);                        // overswing: more power, less control
-  const lieErr = s === S_ROUGH ? 1.4 : s === S_BUNKER ? 1.6 : 1;
+  const RL = s === S_ROUGH ? roughLie() : null;
+  const lieErr = RL ? RL.err : s === S_ROUGH ? 1.4 : s === S_BUNKER ? 1.6 : 1;
   const dirErr = (Math.random() + Math.random() + Math.random() - 1.5) * cl[5] * 0.45 * (1 + over * 5) * Math.PI / 180 * lieErr;
   // early/late release: push/pull start line plus (for full shots) curve
   const yaw = state.aim + dirErr - acc * (state.club === PUTTER ? 0.25 : 0.096);
@@ -2253,7 +2290,7 @@ function swing(power, acc) {
   } else {
     const MEAS = [259, 232, 214, 199, 190, 178, 164, 151, 139, 125, 109, 93, 71];   // measured full-swing total (calm, flat) at stock speed
     let speed = cl[2] * Math.pow(bagYds(cl[0]) / MEAS[state.club], 0.6) * (0.35 + 0.65 * power), launch = cl[3], CL = cl[4];   // a full swing goes your distance for this club
-    if (s === S_ROUGH) { speed *= state.club <= 2 ? 0.88 : 0.96; CL *= 0.7; launch -= 1; } // flier: less spin, lower, runs
+    if (RL) { speed *= RL.speed * (state.club <= 2 ? 0.92 : 1); CL *= RL.CL; launch += RL.launch; }   // woods are harder to get out of the rough
     if (s === S_BUNKER) { speed *= cl[0].match(/W$/) && cl[0] !== '3W' && cl[0] !== '5W' ? 0.82 : 0.62; launch += 3; }
     if (state.club === 0 && s !== S_TEE) { speed *= 0.93; }
     const a = launch * Math.PI / 180;
@@ -2262,14 +2299,14 @@ function swing(power, acc) {
     const overCurve = over > 0 ? (Math.random() - 0.5) * over * 0.2 : 0;
     state.cl = CL; state.curve = (-acc * 1.92 + overCurve) * curveClub; state.mode = 'flight';
     // backspin: depends on loft, lie (grass between face and ball kills spin) and how full the swing is
-    const lieSpin = s === S_ROUGH ? 0.12 : s === S_BUNKER ? 0.6 : s === S_FRINGE ? 0.85 : 1.0;
+    const lieSpin = RL ? RL.spin : s === S_ROUGH ? 0.12 : s === S_BUNKER ? 0.6 : s === S_FRINGE ? 0.85 : 1.0;
     // m/s² of spin braking after landing; wedges (PW and up) have enough to pull the ball back
     const loftSpin = [0.3, 0.4, 0.6, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 1.99, 2.38, 2.68, 2.87][state.club] || 0;   // wedges -15%, then another -10%
     state.spinA = loftSpin * lieSpin * (0.55 + 0.45 * power);
     state.spinBack = state.club >= 9 && s !== S_ROUGH;
     state.spinDir = fwd.clone(); state.spinT = 0; state.landed = false; state.lieAtShot = s;
     state.bites = true;
-    state.spinCheck = s === S_ROUGH ? 0.4 : state.club >= 9 ? 0.25 : state.club >= 3 ? 0.33 : 0.7;
+    state.spinCheck = RL ? RL.check : s === S_ROUGH ? 0.4 : state.club >= 9 ? 0.25 : state.club >= 3 ? 0.33 : 0.7;
     state.ball.y += 0.02;
   }
   if (windGust > windSpeed && windSpeed > 0) WIND.setLength(windSpeed + Math.random() * (windGust - windSpeed) * 0.7);   // this shot's gust
@@ -2393,7 +2430,7 @@ function previewCarry() {
   const cl = CLUBS[state.club]; if (state.club === PUTTER) return null;
   // quick sim of a full-power shot (no wind) for landing spot
   const s = surfAt(state.ball.x, state.ball.z);
-  let speed = cl[2], launch = cl[3], CL = cl[4]; if (s === S_ROUGH) { speed *= state.club <= 2 ? 0.88 : 0.96; CL *= 0.7; launch -= 1; } if (s === S_BUNKER) { speed *= 0.7; launch += 3; }
+  let speed = cl[2], launch = cl[3], CL = cl[4]; const RL = s === S_ROUGH ? roughLie() : null; if (RL) { speed *= RL.speed * (state.club <= 2 ? 0.92 : 1); CL *= RL.CL; launch += RL.launch; } if (s === S_BUNKER) { speed *= 0.7; launch += 3; }
   const a = launch * Math.PI / 180; let vx = speed * Math.cos(a), vy = speed * Math.sin(a), x = 0, y = 0, t = 0;
   while (t < 12) { const v = Math.hypot(vx, vy), c = CL * Math.exp(-t / 6); const ax = -kD * v * vx - kL0 * c * v * vy, ay = -g - kD * v * vy + kL0 * c * v * vx; vx += ax / 120; vy += ay / 120; x += vx / 120; y += vy / 120; t += 1 / 120; if (y < 0 && t > .1) break; }
   return x;
@@ -2432,7 +2469,9 @@ function updateUI() {
     $('hudMini').innerHTML = state.done ? `Par ${HD.par} · Holed` : `<b>${onG ? (UNITS === 'm' ? d0.toFixed(1) + ' m' : Math.round(d0 * 3.281) + ' ft') : du(d0) + ' ' + ULs()}</b> to pin · Shot ${Math.min(state.stroke, 11)} · Par ${HD.par} · ${SURF_NAME[surfAt(state.ball.x, state.ball.z)] || ''}`; }
   const d = distToPin();
   $('toPin').textContent = state.done ? '—' : (surfAt(state.ball.x, state.ball.z) === S_GREEN || d < 20 ? (UNITS === 'm' ? d.toFixed(1) + ' m' : Math.round(d * 3.281) + ' ft') : du(d) + ' ' + ULs());
-  $('lie').textContent = state.done ? 'Holed' : SURF_NAME[surfAt(state.ball.x, state.ball.z)] || '—';
+  { const sf = surfAt(state.ball.x, state.ball.z), RL = !state.done && sf === S_ROUGH ? roughLie() : null;
+    $('lie').textContent = state.done ? 'Holed' : RL ? RL.name : SURF_NAME[sf] || '—';
+    const pic = $('liePic'); if (RL) { if (pic.dataset.k !== state.roughLie) { pic.innerHTML = liePicSVG(state.roughLie); pic.dataset.k = state.roughLie; } pic.hidden = false; } else pic.hidden = true; }
   const cl = CLUBS[state.club]; $('clubName').textContent = cl[1]; $('clubDist').textContent = state.club === PUTTER ? 'grid = feet (level)' : du(bagYds(cl[0]) / 1.0936) + ' ' + UL();
   const dh = PIN.y - sampleH(state.ball.x, state.ball.z);
   if (!state.done && state.club === PUTTER && state.mode === 'rest') {
@@ -3042,7 +3081,7 @@ function frame(t) {
   if (keys.ArrowLeft) aimBy(-AIM_STEP * dt * 60 * 0.6); if (keys.ArrowRight) aimBy(AIM_STEP * dt * 60 * 0.6);
   meterTick(t);
   if (state.mode === 'flight' || state.mode === 'roll') { const sub = 8, h = dt * 1.25 / sub; for (let i = 0; i < sub && (state.mode === 'flight' || state.mode === 'roll'); i++) step(h); }
-  ballMesh.position.copy(state.ball); ballMesh.position.y += 0.04;
+  ballMesh.position.copy(state.ball); ballMesh.position.y += 0.04 - (state.mode === 'rest' && state.roughLie && state.roughAt === state.ball.x.toFixed(2) + ',' + state.ball.z.toFixed(2) ? ROUGH_LIES[state.roughLie].sink : 0);
   const cd = camera.position.distanceTo(state.ball); const sc = camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18); ballMesh.scale.set(sc, sc, sc);
   flagCloth.tick(t / 1000, dt);
   golfer.tick(dt);
@@ -3156,9 +3195,9 @@ window.__golf = { pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, bu
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
 // for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
 window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
-  return { hole: HD.num, stroke: mid && !REAL ? Math.max(1, state.stroke - 1) : state.stroke, x: mid ? state.prev.x : state.ball.x, z: mid ? state.prev.z : state.ball.z, lie: mid ? state.prev.lie : state.lie, done: state.done }; };
+  return { rough: mid ? null : state.roughAt === state.ball.x.toFixed(2) + ',' + state.ball.z.toFixed(2) ? state.roughLie : null, hole: HD.num, stroke: mid && !REAL ? Math.max(1, state.stroke - 1) : state.stroke, x: mid ? state.prev.x : state.ball.x, z: mid ? state.prev.z : state.ball.z, lie: mid ? state.prev.lie : state.lie, done: state.done }; };
 if (RESUME && RESUME.course === COURSE.id && RESUME.hole === HD.num && MODE === 'play' && !RESUME.done && RESUME.stroke > 1) {
-  state.stroke = RESUME.stroke; placeBall(RESUME.x, RESUME.z, RESUME.lie); camSnap = true;
+  state.stroke = RESUME.stroke; state.roughNext = RESUME.rough || null; state.roughAt = null; placeBall(RESUME.x, RESUME.z, RESUME.lie); camSnap = true;
 }
 RESUME = null;
 requestAnimationFrame(frame);
