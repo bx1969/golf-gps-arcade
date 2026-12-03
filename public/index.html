@@ -1384,7 +1384,8 @@ function saveBag() { try { localStorage.setItem('bag', JSON.stringify(BAG)); } c
   (async () => { try { const db = await dbReady, user = await userReady; if (!db || !user) return; const uid = await user.id(); if (uid) await db.doc('data/users/' + uid + '/bag').set({ bag: BAG }); } catch (e) {} })(); }
 async function loadBagRemote() { try { const db = await dbReady, user = await userReady; if (!db || !user) return; const uid = await user.id(); if (!uid) return;
   const d = await db.doc('data/users/' + uid + '/bag').get(); if (d.exists && d.data().bag && d.data().bag.dist) { BAG = JSON.parse(JSON.stringify(d.data().bag)); try { localStorage.setItem('bag', JSON.stringify(BAG)); } catch (e) {} if (window.renderBag) window.renderBag(); } } catch (e) {} }
-const inBag = id => id === 'Pt' || BAG.have.includes(id), bagYds = id => BAG.dist[id] || (CLUB_DEF.find(c => c[0] === id) || [0, 0, 0])[2];
+const CHIP_YDS = 30, CHIP_MEAS = 32;   // the chip isn't a club: always there, always this far (MEAS: a full chip's total at its stock speed)
+const inBag = id => id === 'Pt' || id === 'Ch' || BAG.have.includes(id), bagYds = id => id === 'Ch' ? CHIP_YDS : BAG.dist[id] || (CLUB_DEF.find(c => c[0] === id) || [0, 0, 0])[2];
 function suggestClub(yds) {           // the shortest club in the bag that reaches, else the longest
   const opts = CLUB_DEF.filter(c => inBag(c[0])).map(c => [c[1], bagYds(c[0])]).sort((a, b) => a[1] - b[1]);
   return opts.find(o => o[1] >= yds * 0.97) || opts[opts.length - 1];
@@ -2493,7 +2494,9 @@ const CLUBS = [
   ['4H', '4 Hybrid', 57.1, 15, 0.23, 1.8, 188], ['5i', '5 Iron', 53.7, 16, 0.24, 1.7, 176], ['6i', '6 Iron', 50.3, 18, 0.25, 1.6, 165],
   ['7i', '7 Iron', 46.7, 20, 0.26, 1.5, 152], ['8i', '8 Iron', 43.3, 23, 0.27, 1.4, 140], ['9i', '9 Iron', 40.2, 26, 0.28, 1.3, 128],
   ['PW', 'P Wedge', 37.1, 30, 0.29, 1.2, 115], ['GW', 'G Wedge', 33.8, 33, 0.30, 1.1, 100], ['SW', 'S Wedge', 30.5, 37, 0.31, 1.0, 85],
-  ['LW', 'L Wedge', 26.2, 42, 0.32, 1.0, 65], ['Pt', 'Putter', 0, 0, 0, 0.5, 0]
+  ['LW', 'L Wedge', 26.2, 42, 0.32, 1.0, 65],
+  ['Ch', 'Chip', 16.2, 11, 0.08, 0.8, 30],   // a chip: an abbreviated swing (a wedge played low), mostly roll; always in the bag, 30 yds total
+  ['Pt', 'Putter', 0, 0, 0, 0.5, 0]
 ];
 const PUTTER = CLUBS.length - 1;
 const kD = 0.5 * RHO * 0.25 * 0.001432 / 0.04593, kL0 = 0.5 * RHO * 0.001432 / 0.04593;
@@ -2605,7 +2608,7 @@ function swing(power, acc) {
     const v = Math.sqrt(2 * g * work);
     state.vel.copy(fwd).multiplyScalar(v); state.mode = 'roll'; state.spinA = 0; state.spinT = 0;
   } else {
-    const MEAS = [259, 232, 214, 199, 190, 178, 164, 151, 139, 125, 109, 93, 71];   // measured full-swing total (calm, flat) at stock speed
+    const MEAS = [259, 232, 214, 199, 190, 178, 164, 151, 139, 125, 109, 93, 71, CHIP_MEAS];   // measured full-swing total (calm, flat) at stock speed
     let speed = cl[2] * Math.pow(bagYds(cl[0]) / MEAS[state.club], 0.6) * (0.35 + 0.65 * power), launch = cl[3], CL = cl[4];   // a full swing goes your distance for this club
     if (RL) { speed *= RL.speed * (state.club <= 2 ? 0.92 : 1); CL *= RL.CL; launch += RL.launch; }   // woods are harder to get out of the rough
     if (s === S_BUNKER) { speed *= cl[0].match(/W$/) && cl[0] !== '3W' && cl[0] !== '5W' ? 0.82 : 0.62; launch += 3; }
@@ -2618,12 +2621,13 @@ function swing(power, acc) {
     // backspin: depends on loft, lie (grass between face and ball kills spin) and how full the swing is
     const lieSpin = RL ? RL.spin : s === S_ROUGH ? 0.12 : s === S_BUNKER ? 0.6 : s === S_FRINGE ? 0.85 : 1.0;
     // m/s² of spin braking after landing; wedges (PW and up) have enough to pull the ball back
-    const loftSpin = [0.3, 0.4, 0.6, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 1.99, 2.38, 2.68, 2.87][state.club] || 0;   // wedges -15%, then another -10%
+    const loftSpin = [0.3, 0.4, 0.6, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 1.99, 2.38, 2.68, 2.87, 0.5][state.club] || 0;   // wedges -15%, then another -10%
     state.spinA = loftSpin * lieSpin * (0.55 + 0.45 * power) * SPIN_K;
-    state.spinBack = state.club >= 9 && s !== S_ROUGH;
+    const chip = CLUBS[state.club][0] === 'Ch';
+    state.spinBack = state.club >= 9 && !chip && s !== S_ROUGH;
     state.spinDir = fwd.clone(); state.spinT = 0; state.landed = false; state.lieAtShot = s;
     state.bites = true;
-    state.spinCheck = RL ? RL.check : s === S_ROUGH ? 0.4 : state.club >= 9 ? 0.25 : state.club >= 3 ? 0.33 : 0.7;
+    state.spinCheck = RL ? RL.check : s === S_ROUGH ? 0.4 : chip ? 0.75 : state.club >= 9 ? 0.25 : state.club >= 3 ? 0.33 : 0.7;
     state.ball.y += 0.02;
   }
   if (windGust > windSpeed && windSpeed > 0) WIND.setLength(windSpeed + Math.random() * (windGust - windSpeed) * 0.7);   // this shot's gust
@@ -3076,7 +3080,7 @@ const golfer = (function () {
     return { mid: root.clone().addScaledVector(dir, x).addScaledVector(side, h), end: root.clone().addScaledVector(dir, L) };
   }
   const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-  const clubLen = c => c === PUTTER ? 0.86 : [1.14, 1.08, 1.06, 1.01, 0.99, 0.97, 0.95, 0.94, 0.92, 0.9, 0.9, 0.89, 0.89][c] || 0.95;
+  const clubLen = c => c === PUTTER ? 0.86 : [1.14, 1.08, 1.06, 1.01, 0.99, 0.97, 0.95, 0.94, 0.92, 0.9, 0.9, 0.89, 0.89, 0.9][c] || 0.95;
   // ---- address setup per club: driver = wide, tall, ball forward and far; wedges = narrow, bent, ball close; putter = eyes over the ball ----
   const setupCache = {};
   function setup(club) {
@@ -3441,7 +3445,9 @@ const golfer = (function () {
       let tBack = putt ? 0.32 + 0.25 * Math.min(1, a.power) : rec ? G.rec.tBack : 0.62 + 0.18 * Math.min(1, a.power), tDown = putt ? 0.38 : rec ? G.rec.tDown : 0.24, tFol = putt ? 0.5 : rec ? G.rec.tFol : 0.75;
       // In a bunker the golfer swings harder than the shot travels (the club hits the sand first), so a 30% shot gets about a 60% swing.
       // Only the look changes; the ball still goes as far as the power says.
-      if (a.part === undefined) a.part = G.partial(a.club, state.lie === S_BUNKER && a.club !== PUTTER && a.power < 1 ? 1 - Math.pow(1 - a.power, 2.5) : a.power);
+      // a chip is always an abbreviated swing: a full-power chip takes the club about a third of the way back
+      if (a.part === undefined && CLUBS[a.club][0] === 'Ch') { a.part = G.partial(a.club, 0.2 + 0.18 * Math.min(1, a.power)); if (a.part) a.part.fin = Math.min(a.part.fin, 0.3); }   // and a low, held finish
+      if (a.part === undefined) a.part = G.partial(a.club, CLUBS[a.club][0] === 'Ch' ? 0.2 + 0.18 * Math.min(1, a.power) : state.lie === S_BUNKER && a.club !== PUTTER && a.power < 1 ? 1 - Math.pow(1 - a.power, 2.5) : a.power);
       if (a.part) { tBack *= 0.5 + 0.5 * a.part.pTop; tDown *= 0.75 + 0.25 * a.part.k; tFol *= 0.5 + 0.5 * a.part.fin; }   // a shorter swing takes less time
       if (a.t < tBack) G.phase = a.t / tBack;
       else if (a.t < tBack + tDown) G.phase = 1 + (a.t - tBack) / tDown;
@@ -3724,7 +3730,7 @@ if (MODE === 'practice') {
   const liveWind = WIND.clone();
   btn('pWind').textContent = 'Wind: live'; btn('pWind').onclick = e => { e.stopPropagation(); prac.calm = !prac.calm; if (prac.calm) WIND.set(0, 0, 0); else WIND.copy(liveWind); btn('pWind').textContent = prac.calm ? 'Wind: calm' : 'Wind: live'; updateUI(); };
 }
-window.__golf = { holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
+window.__golf = { WIND: () => WIND, CLUBS, holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
 // for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
 window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
