@@ -2992,6 +2992,17 @@ const golfer = (function () {
     const d = b.clone().sub(a), L = d.length(); if (L < 1e-4) { m.visible = false; return; } m.visible = true;
     m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(Y, d.divideScalar(L)); m.scale.set(m.userData.r, L, m.userData.r);
   }
+  // the clubhead: its long side runs toe to heel across the target line (lying along the ground at address), the shaft enters at the
+  // heel, and the face looks along e1 (toward the target at address). lie: the shaft's angle down from horizontal at address
+  const HEAD = club => club === PUTTER ? [0.11, 0.03, 0.03] : club < 3 ? [0.12, 0.05, 0.1] : [0.08, 0.045, 0.02];   // toe-heel, height, depth
+  function placeHead(end, dir, e1, club, lie) {
+    const [L, H, D] = HEAD(club), d = dir.clone().normalize(), x = e1.clone().addScaledVector(d, -e1.dot(d)).normalize(), n = new THREE.Vector3().crossVectors(d, x);
+    const toe = d.clone().multiplyScalar(Math.cos(lie)).addScaledVector(n, Math.sin(lie)).normalize();   // along the ground at address
+    const z = toe.addScaledVector(x, -toe.dot(x)).normalize(), y = new THREE.Vector3().crossVectors(z, x);
+    clubHead.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); clubHead.scale.set(D, H, L);
+    clubHead.position.copy(end).addScaledVector(z, L / 2 - 0.012).addScaledVector(y, H / 2 - 0.012);
+  }
+  const lieOf = (from, to) => { const d = to.clone().sub(from); return Math.atan2(-d.y, Math.hypot(d.x, d.z)); };
   // two-bone IK: from root toward target with segment lengths a, b; elbow/knee bends toward pole
   function ik(root, target, a, b, pole) {
     const d = target.clone().sub(root); let L = d.length(); const dir = d.clone().divideScalar(L || 1);
@@ -3120,8 +3131,7 @@ const golfer = (function () {
     elL.position.copy(al.mid); elR.position.copy(ar.mid); { const q = new THREE.Quaternion().setFromUnitVectors(Y, s.clubDir.clone().normalize());   // two hands, each a palm's length along the grip
       [[hands, lead], [handsR, trail]].forEach(([m, c]) => { m.position.copy(c); m.quaternion.copy(q); m.scale.set(0.042, 0.048, 0.042); }); }
     const gTop = s.hands.clone().addScaledVector(s.clubDir, -0.04); setBone(B.grip, gTop, s.hands.clone().addScaledVector(s.clubDir, 0.22)); setBone(B.shaft, s.hands, s.club);
-    clubHead.position.copy(s.club); clubHead.quaternion.setFromUnitVectors(V(1, 0, 0), s.e1);
-    const putt = state.club === PUTTER; clubHead.scale.set(putt ? 0.11 : state.club < 3 ? 0.12 : 0.08, putt ? 0.03 : state.club < 3 ? 0.05 : 0.045, putt ? 0.03 : state.club < 3 ? 0.1 : 0.02);
+    { const S0 = setup(state.club); placeHead(s.club, s.clubDir, s.e1, state.club, lieOf(S0.hands, S0.ball)); }
   }
   const club_ok = c => c !== PUTTER;
   G.pose = (p, club, power) => (G.rec && G.rec.ready && club_ok(club) ? G.rec.pose(p, club, power, proceduralPose) : proceduralPose(p, club, power));
@@ -3235,8 +3245,9 @@ const golfer = (function () {
       // the putter swings as a pendulum from the shoulders (the capture's wrists roll too much for a putting stroke)
       const pend = putt ? { arm0: g.clone().sub(at(BN.la).lerp(at(BN.ra), 0.5)).normalize(), dir0: dir.clone() } : null;
       // the ball sits just in front of the clubface (toward the target), clear of the head
-      const face = (putt ? 0.11 : club < 3 ? 0.12 : 0.08) / 2 + 0.035;
-      return { ball: ball.clone().add(V(face, 0, 0)), aim: ball, L, dir: dir.applyQuaternion(qi), e1: V(1, 0, 0).applyQuaternion(qi), pend };
+      // the ball sits in front of the middle of the clubface (toward the target, out toward the toe from the shaft), clear of the head
+      const [hl, , hd] = HEAD(club), lie = lieOf(g, ball);
+      return { ball: ball.clone().add(V(hd / 2 + 0.035, 0, hl / 2 - 0.012)), aim: ball, lie, L, dir: dir.applyQuaternion(qi), e1: V(1, 0, 0).applyQuaternion(qi), pend };
     }
     // near impact the club is steered so its head comes through the ball (the capture's wrists alone leave it a little high)
     function impAim(c, club) { const k = club === PUTTER ? K.putt : K.drive; hold.position.copy(k.off); setPose([[k.act, k.imp, 1]]);
@@ -3304,8 +3315,7 @@ const golfer = (function () {
       if (ik !== false) { const gw = g.clone().applyMatrix4(grp.matrixWorld), dw = dir.clone().applyQuaternion(grp.getWorldQuaternion(new THREE.Quaternion())); trailOnGrip(gw, dw); }
       e1.addScaledVector(dir, -e1.dot(dir)).normalize();
       setBone(B.grip, g.clone().addScaledVector(dir, -0.06), g.clone().addScaledVector(dir, 0.2)); const end = g.clone().addScaledVector(dir, c.L); setBone(B.shaft, g, end);
-      clubHead.position.copy(end); clubHead.quaternion.setFromUnitVectors(V(1, 0, 0), e1);
-      const putt = club === PUTTER; clubHead.scale.set(putt ? 0.11 : club < 3 ? 0.12 : 0.08, putt ? 0.03 : club < 3 ? 0.05 : 0.045, putt ? 0.03 : club < 3 ? 0.1 : 0.02);
+      placeHead(end, dir, e1, club, c.lie);
       const f = at(BN.lf).add(at(BN.rf)).multiplyScalar(0.5), hp = at(BN.hips);
       shadow.position.set(f.x + (hp.x - f.x) * 0.4 + 0.06, 0.03, f.z + (hp.z - f.z) * 0.4 + 0.04); shadow.scale.set(Math.max(0.9, Math.abs(at(BN.lf).x - at(BN.rf).x) + 0.6), 0.75, 1);
     }
