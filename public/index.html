@@ -2880,7 +2880,9 @@ const golfer = (function () {
       // the whole swing plays after the meter is done: backswing, transition, downswing (ball leaves at impact), follow-through
       G.anim.t += dt; const a = G.anim, putt = a.club === PUTTER, rec = G.rec && !putt;
       let tBack = putt ? 0.32 + 0.25 * Math.min(1, a.power) : rec ? G.rec.tBack : 0.62 + 0.18 * Math.min(1, a.power), tDown = putt ? 0.38 : rec ? G.rec.tDown : 0.24, tFol = putt ? 0.5 : rec ? G.rec.tFol : 0.75;
-      if (a.part === undefined) a.part = G.partial(a.club, a.power);
+      // In a bunker the golfer swings harder than the shot travels (the club hits the sand first), so a 30% shot gets about a 60% swing.
+      // Only the look changes; the ball still goes as far as the power says.
+      if (a.part === undefined) a.part = G.partial(a.club, state.lie === S_BUNKER && a.club !== PUTTER && a.power < 1 ? 1 - Math.pow(1 - a.power, 2.5) : a.power);
       if (a.part) { tBack *= 0.5 + 0.5 * a.part.pTop; tDown *= 0.75 + 0.25 * a.part.k; tFol *= 0.5 + 0.5 * a.part.fin; }   // a shorter swing takes less time
       if (a.t < tBack) G.phase = a.t / tBack;
       else if (a.t < tBack + tDown) G.phase = 1 + (a.t - tBack) / tDown;
