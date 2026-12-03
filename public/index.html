@@ -2236,8 +2236,8 @@ function liePicSVG(kind) {
   const ballAt = cy => `<circle cx="${cx}" cy="${cy.toFixed(1)}" r="${R}" fill="#fafafa" stroke="#9a9a9a" stroke-width="0.8"/><circle cx="${cx - 2.5}" cy="${(cy - 2.8).toFixed(1)}" r="2.2" fill="#fff"/>`;
   const soil = `<rect y="${G}" width="${W}" height="${H - G}" fill="#4a3a26"/>`;
   let back = '', ball = '', front = '';
-  if (kind === 'tee') {                       // up on a peg above short tee-box grass
-    back = turf(3, '#5fae4b', '#6fc057', 40); const top = G - 3 - 9;
+  if (kind === 'tee' || kind === 'teelow') {  // on a peg above short tee-box grass: driver teed high (~2.5 cm of tee showing), any other club barely above the grass
+    back = turf(3, '#5fae4b', '#6fc057', 40); const top = G - 3 - (kind === 'tee' ? 9 : 2);     // 8 px = half a 4.3 cm ball, so about 3.7 px per cm: the low tee shows about half a cm
     back += `<path d="M${cx - 3} ${top} L${cx + 3} ${top} L${cx + 1.2} ${top + 2} L${cx + 0.8} ${G + 3} L${cx - 0.8} ${G + 3} L${cx - 1.2} ${top + 2}Z" fill="#e8d2a6" stroke="#b99a62" stroke-width="0.5"/>`;
     ball = ballAt(top - R + 0.5);
   } else if (kind === 'fairway') {            // sitting up on top of short grass
@@ -2488,7 +2488,7 @@ function updateUI() {
   $('toPin').textContent = state.done ? '—' : (surfAt(state.ball.x, state.ball.z) === S_GREEN || d < 20 ? (UNITS === 'm' ? d.toFixed(1) + ' m' : Math.round(d * 3.281) + ' ft') : du(d) + ' ' + ULs());
   { const sf = surfAt(state.ball.x, state.ball.z), RL = !state.done && sf === S_ROUGH ? roughLie() : null;
     $('lie').textContent = state.done ? 'Holed' : RL ? RL.name : SURF_NAME[sf] || '—';
-    const kind = state.done ? null : RL ? state.roughLie : ({ [S_TEE]: 'tee', [S_FAIR]: 'fairway', [S_FRINGE]: 'fringe', [S_GREEN]: 'green', [S_BUNKER]: 'bunker' })[sf] || null;
+    const kind = state.done ? null : RL ? state.roughLie : ({ [S_TEE]: state.club === 0 ? 'tee' : 'teelow', [S_FAIR]: 'fairway', [S_FRINGE]: 'fringe', [S_GREEN]: 'green', [S_BUNKER]: 'bunker' })[sf] || null;
     const pic = $('liePic'); if (kind) { if (pic.dataset.k !== kind) { pic.innerHTML = liePicSVG(kind); pic.dataset.k = kind; } pic.hidden = false; } else pic.hidden = true; }
   const cl = CLUBS[state.club]; $('clubName').textContent = cl[1]; $('clubDist').textContent = state.club === PUTTER ? 'grid = feet (level)' : du(bagYds(cl[0]) / 1.0936) + ' ' + UL();
   const dh = PIN.y - sampleH(state.ball.x, state.ball.z);
