@@ -1,0 +1,7 @@
+{
+ "course": "memorial-park-golf-course",
+ "fixes": [
+  {"id": "w944425665", "kind": "building_remove", "lat": 39.9496634, "lon": -85.3911782, "osm": "w944425665",
+   "note": "OpenStreetMap has building=yes over the concrete walk with planters between the hole 1 and hole 10 tees; it's a cart path, not a building (reported by the owner, 2026-12-03)"}
+ ]
+}
