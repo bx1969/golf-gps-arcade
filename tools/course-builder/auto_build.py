@@ -125,7 +125,7 @@ List only real single tee sets (leave out combo or blended tees and ladies' dupl
 Give found false if you can't find this exact course's card."""
     msgs = [{'role': 'user', 'content': prompt}]
     for _ in range(6):
-        body = json.dumps({'model': 'claude-opus-5-5', 'max_tokens': 8000, 'messages': msgs,
+        body = json.dumps({'model': 'claude-sonnet-5-5', 'max_tokens': 8000, 'messages': msgs,
                            'tools': [{'type': 'web_search_20250305', 'name': 'web_search', 'max_uses': 8}]}).encode()
         r = json.loads(get('https://api.anthropic.com/v1/messages', data=body, timeout=300, tries=3, headers={
             'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'}))
