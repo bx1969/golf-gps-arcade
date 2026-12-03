@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,500;0,600;0,700;0,800;1,600;1,700&display=swap" rel="stylesheet">
 <script src="vendor/three-r187.min.js"></script>   <!-- three.js r187, bundled to one file with a global THREE (esbuild); MIT, see vendor/three-LICENSE.txt -->
+<script src="vendor/gltf-r187.min.js"></script>   <!-- three.js r187 GLTFLoader + meshopt decoder (same bundle style), for the golfer model -->
 <script>THREE.ColorManagement.enabled = false;   // keep r128's look: every colour in the game was tuned with it (light strengths are matched in LIGHT_K)</script>
 <!-- Firebase (compat SDK) + adapter that gives the page the same window.claude.use('db' | 'user' | 'sample') API it had as an artifact -->
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script>
@@ -2454,7 +2455,7 @@ function placeBall(x, z, newLie) {
   try { golfer.settle(); } catch (e) {}   // the golfer walks to the ball (not before the golfer exists on the first placement)
 }
 function resetHole() {
-  state.stroke = 1; state.done = false; state.prev = null; state.trailN = 0; trailGeo.setDrawRange(0, 0);
+  state.stroke = 1; state.done = false; state.cele = false; state.prev = null; state.trailN = 0; trailGeo.setDrawRange(0, 0);
   document.getElementById('card').style.display = 'none';
   placeBall(teeC[0], teeC[1], S_TEE); camSnap = true;
 }
@@ -2598,7 +2599,11 @@ function oob() {
   setTimeout(() => { placeBall(p.x, p.z, p.lie); camSnap = true; }, 900);
 }
 function holed() {
-  state.mode = 'holed'; state.ball.copy(PIN); state.ball.y -= 0.08; finish(false);
+  state.mode = 'holed';
+  // a long putt that drops (20 ft or more) gets a celebration, and the scorecard waits for it
+  const longPutt = state.club === PUTTER && state.prev && Math.hypot(state.prev.x - PIN.x, state.prev.z - PIN.z) >= 6.1;
+  state.cele = longPutt && golfer.celebrate && golfer.celebrate();
+  state.ball.copy(PIN); state.ball.y -= 0.08; finish(false);
 }
 function finish(pickedUp) {
   state.done = true; const strokes = pickedUp ? state.stroke : state.stroke - 1, diff = strokes - HD.par;
@@ -2612,7 +2617,7 @@ function finish(pickedUp) {
     document.getElementById('cardText').innerHTML = pickedUp ? 'Max 10 strokes reached.' : `${strokes} strokes on ${PIN_NOTE ? 'the pin-sheet flag' : "today's pin"} & wind.` + (best ? `<br>Your best today: ${best}` : '');
     document.getElementById('card').style.display = 'flex';
     try { window.roundCard && window.roundCard(); } catch (e) {}
-  }, pickedUp ? 200 : 1200);
+  }, pickedUp ? 200 : state.cele ? 4800 : 1200);
   if (!pickedUp) toast(nm, '', 1400);
   updateUI();
 }
@@ -2995,7 +3000,7 @@ const golfer = (function () {
     s.e1 = e1; s.e2 = a0.clone().normalize().negate();
     return s;
   }
-  const ballLocal = club => setup(club).ball.clone();
+  const ballLocal = club => (useModel() ? M.ball(club) : setup(club).ball).clone();
   const G = { phase: 0, power: 0.8, anim: null, pending: null, rec: MYSWING.use ? buildRec(MYSWING.data) : null, grp };
   if (G.rec) grp.traverse(o => { if (o.material) o.material.side = THREE.DoubleSide; });
   function render(s) {
@@ -3106,9 +3111,176 @@ const golfer = (function () {
     const off = new THREE.Vector3(bl.x * sc, bl.y * sc, bl.z * mz * sc).applyAxisAngle(Y, a), feet = state.ball.clone().sub(off);
     grp.position.set(feet.x, Math.min(sampleH(feet.x, feet.z), state.ball.y + 0.05) - 0.01, feet.z);
   };
+
+  // ---------- the golfer model: a motion-captured golfer (models/golfer.glb, with "drive", "putt" and "victory" clips) ----------
+  // Once loaded it replaces the built figure. The built figure stays for "My swing" (a recorded swing drives its joints) and until
+  // the model arrives. The game's own club goes in the model's hands: at address it points from the lead hand to the ball, and
+  // from there it turns with the lead hand, so the motion capture's wrists swing it.
+  const M = { ready: false }, useModel = () => M.ready && !G.rec;
+  G.model = M;
+  (function loadModel() {
+    if (!THREE.GLTFLoader || window.__noGolferModel) return;
+    const ld = new THREE.GLTFLoader(); if (THREE.MeshoptDecoder) ld.setMeshoptDecoder(THREE.MeshoptDecoder);
+    // two golfers: trousers and a sweater (the default), or shorts and a T-shirt (My golfer → Shorts)
+    const file = 'models/golfer_' + (shorts ? 'shorts' : 'pants') + '.glb', C = window.__golferGLTF || (window.__golferGLTF = {});
+    const got = C[file] || (C[file] = new Promise((res, rej) => ld.load(file, res, undefined, rej)));
+    got.then(setupModel).catch(e => console.warn('golfer model', e));
+  })();
+  function setupModel(gltf) {
+    const root = gltf.scene, hold = new THREE.Group(); hold.add(root); grp.add(hold); hold.rotation.y = Math.PI / 2;   // the capture faces -x with the target at +z
+    // "My golfer" colours tint the clothes: the texture turns to a light grey with its detail kept, then takes the colour
+    // (brightness is judged only where this part's own vertices sample the texture, since some characters share one texture)
+    const tintTex = (tex, light, geo) => { const im = tex.image, c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height), a = d.data, W = c.width, Hh = c.height, uv = geo && geo.attributes.uv; let sum = 0, n = 0;
+      const lum = i => 0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2];
+      if (uv) for (let j = 0; j < uv.count; j += 3) { let u = uv.getX(j) % 1, v = uv.getY(j) % 1; if (u < 0) u += 1; if (v < 0) v += 1; if (tex.flipY) v = 1 - v;
+        const i = (Math.min(Hh - 1, Math.floor(v * Hh)) * W + Math.min(W - 1, Math.floor(u * W))) * 4; if (a[i + 3] > 20) { sum += lum(i); n++; } }
+      if (!n) for (let i = 0; i < a.length; i += 4) if (a[i + 3] > 20) { sum += lum(i); n++; }
+      const f = light * 255 / Math.max(1, sum / Math.max(1, n));
+      for (let i = 0; i < a.length; i += 4) { const L = Math.min(255, (0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2]) * f); a[i] = a[i + 1] = a[i + 2] = L; }
+      x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.flipY = tex.flipY; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; return t; };
+    const pick = k => { const h = String(LK[k] || '').toLowerCase(); return h && h !== LOOK_DEF[k] ? h : null; };
+    const tintFor = n => /Top|Sweater/i.test(n) ? pick('shirt') : /Bottom|Pants/i.test(n) ? pick('pants') : /Shoe/i.test(n) ? pick('shoes') : /^(Ch\d+_)?Hair$/i.test(n) && LK.headStyle === 'hair' ? pick('head') : null;
+    root.traverse(o => {
+      if (!o.isMesh) return; const m0 = o.material, tint = tintFor(o.name);
+      const m = new THREE.MeshLambertMaterial({ map: m0.map, alphaTest: m0.alphaTest, side: m0.side });
+      if (tint && m0.map) { m.map = tintTex(m0.map, /Hair/i.test(o.name) ? 0.75 : 0.82, o.geometry); m.color = new THREE.Color(tint).convertSRGBToLinear(); }
+      if (!m0.alphaTest) { m.transparent = true; m.opacity = 1; }      // sorts after the green's arrows/contours, as the built figure does
+      o.material = m; o.castShadow = true; o.frustumCulled = false; o.renderOrder = 9;
+    });
+    const bone = n => root.getObjectByName('mixamorig' + n), BN = { hips: bone('Hips'), lh: bone('LeftHand'), lm: bone('LeftHandMiddle1'), rh: bone('RightHand'), rm: bone('RightHandMiddle1'),
+      ra: bone('RightArm'), la: bone('LeftArm'), rfa: bone('RightForeArm'), lf: bone('LeftFoot'), rf: bone('RightFoot'), lt: bone('LeftToeBase'), rt: bone('RightToeBase') };
+    if (Object.values(BN).some(b => !b)) { console.warn('golfer model: missing bones'); return; }
+    const mixer = new THREE.AnimationMixer(root), clipOf = n => gltf.animations.find(a => a.name === n);
+    if (!clipOf('drive') || !clipOf('putt')) return;
+    const mk = c => { const a = mixer.clipAction(c); a.play(); a.paused = true; a.enabled = false; return a; };
+    const A = { drive: mk(clipOf('drive')), drive2: mk(clipOf('drive').clone()), putt: mk(clipOf('putt')), putt2: mk(clipOf('putt').clone()) };
+    if (clipOf('victory')) A.victory = mk(clipOf('victory'));
+    const inv = new THREE.Matrix4(), gq = new THREE.Quaternion(), wq = new THREE.Quaternion();
+    function setPose(list) {
+      for (const k in A) A[k].enabled = false;
+      list.forEach(([a, t, w]) => { a.enabled = true; a.time = t; a.setEffectiveWeight(w); });
+      mixer.update(0); grp.updateMatrixWorld(true); inv.copy(grp.matrixWorld).invert(); grp.getWorldQuaternion(gq).invert();
+    }
+    const at = b => b.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);          // a bone in the golfer's frame (x to target, z to the ball)
+    const qAt = b => gq.clone().multiply(b.getWorldQuaternion(wq));
+    const grip = () => at(BN.lh).lerp(at(BN.lm), 0.55);                                   // lead hand's palm on the grip
+    // size: as tall as the built golfer, so "My golfer" height works the same
+    { // scale from the standing rest pose: head top over the feet
+      grp.updateMatrixWorld(true); inv.copy(grp.matrixWorld).invert();      // no clip applied yet: the bones still stand in the model's rest pose
+      const top = root.getObjectByName('mixamorigHeadTop_End') || bone('Head'), H = at(top).y - Math.min(at(BN.lt).y, at(BN.rt).y);   // toe joint to the top of the skull
+      hold.scale.setScalar(1.74 / Math.max(1e-6, H)); }
+    // stance: the feet straddle the origin a few cm back from it, soles on the ground (each clip has its own address)
+    const K = {};
+    function keyClip(name, act) {
+      const k = K[name] = { act, off: new THREE.Vector3() }, dur = act.getClip().duration;
+      hold.position.set(0, 0, 0); setPose([[act, 0, 1]]);
+      const f = at(BN.lf).add(at(BN.rf)).multiplyScalar(0.5), toe = Math.min(at(BN.lt).y, at(BN.rt).y);
+      k.off.set(-f.x, 0.03 - toe, 0.04 - f.z); hold.position.copy(k.off);
+      const H = t => { setPose([[act, t, 1]]); return at(BN.lh); }, h0 = H(0); let ta = 0;
+      for (let t = 0; t < dur; t += 1 / 60) if (H(t).distanceTo(h0) > 0.025) { ta = Math.max(0, t - 0.06); break; }
+      k.ta = ta; k.dur = dur; return k;
+    }
+    // a club at address: from the lead hand's grip to a ball on the ground in front, then held in the lead hand's frame
+    const CLUB = {};
+    function clubAt(k, club) {
+      hold.position.copy(k.off); setPose([[k.act, k.ta, 1]]);
+      const g = grip(), putt = club === PUTTER, kk = putt ? 1 : Math.min(1, club / 12), L = clubLen(club) - 0.05;
+      const bx = putt ? g.x + 0.03 : 0.13 - 0.15 * kk, dy = g.y - 0.02, h = Math.sqrt(Math.max(0.01, L * L - dy * dy - (bx - g.x) ** 2));
+      const ball = V(bx, 0.02, g.z + h), dir = ball.clone().sub(g).normalize(), qi = qAt(BN.lh).invert();
+      // the putter swings as a pendulum from the shoulders (the capture's wrists roll too much for a putting stroke)
+      const pend = putt ? { arm0: g.clone().sub(at(BN.la).lerp(at(BN.ra), 0.5)).normalize(), dir0: dir.clone() } : null;
+      return { ball, L, dir: dir.applyQuaternion(qi), e1: V(1, 0, 0).applyQuaternion(qi), pend };
+    }
+    // near impact the club is steered so its head comes through the ball (the capture's wrists alone leave it a little high)
+    function impAim(c, club) { const k = club === PUTTER ? K.putt : K.drive; hold.position.copy(k.off); setPose([[k.act, k.imp, 1]]);
+      c.dirImp = c.ball.clone().sub(grip()).normalize().applyQuaternion(qAt(BN.lh).invert()); c.wid = club === PUTTER ? 0.3 : 0.11; c.imp = k.imp; }
+    M.club = club => { let c = CLUB[club]; if (!c) c = CLUB[club] = clubAt(club === PUTTER ? K.putt : K.drive, club);
+      if (!c.dirImp && M.keyed) impAim(c, club); return c; };
+    M.ball = club => M.club(club).ball;
+    const head = (club) => { const c = M.club(club), q = qAt(BN.lh); return grip().addScaledVector(c.dir.clone().applyQuaternion(q), c.L); };
+    // key moments in each clip: start of the takeaway, top, impact, end of the finish
+    const kd = keyClip('drive', A.drive), kp = keyClip('putt', A.putt);
+    { // top: the first peak of the lead hand's height (the hands finish higher still), impact: the clubhead nearest the ball after it
+      hold.position.copy(kd.off); let best = -1e9; for (let t = kd.ta; t < Math.min(kd.dur, kd.ta + 1.6); t += 1 / 60) { setPose([[A.drive, t, 1]]); const y = at(BN.lh).y; if (y > best) { best = y; kd.top = t; } else if (y < best - 0.08) break; }
+      const b = M.ball(0); best = 1e9; for (let t = kd.top; t < Math.min(kd.dur, kd.top + 0.7); t += 1 / 120) { setPose([[A.drive, t, 1]]); const d = head(0).distanceTo(b); if (d < best) { best = d; kd.imp = t; } }
+      kd.fin = Math.min(kd.dur, kd.imp + 0.75); kd.miss = best; }
+    const puttKeys = (k, act) => { hold.position.copy(k.off); setPose([[act, k.ta, 1]]); const x0 = at(BN.lh).x; let best = 1e9;
+      for (let t = k.ta; t < Math.min(k.dur, k.ta + 1.4); t += 1 / 60) { setPose([[act, t, 1]]); const x = at(BN.lh).x; if (x < best) { best = x; k.top = t; } }
+      k.imp = k.top + 0.3; for (let t = k.top; t < k.dur; t += 1 / 120) { setPose([[act, t, 1]]); if (at(BN.lh).x >= x0) { k.imp = t; break; } }
+      best = -1e9; for (let t = k.imp; t < Math.min(k.dur, k.imp + 1.2); t += 1 / 60) { setPose([[act, t, 1]]); const x = at(BN.lh).x; if (x > best + 0.002) { best = x; k.fin = t; } } };
+    puttKeys(kp, A.putt); kp.fin = Math.min(kp.fin, kp.imp + 0.26);     // a putting finish holds low; the capture keeps going after this
+    if (A.victory) { const kv = keyClip('victory', A.victory); puttKeys(kv, A.victory); kv.off.copy(kp.off);
+      hold.position.copy(kv.off); setPose([[A.victory, kv.fin, 1]]); kv.hips = BN.hips.position.clone(); }
+    M.keyed = true; M.K = K; M.A = A; M.dbg = { at, qAt, BN, setPose, hold, grip, head };
+    // one frame: clip time for a swing phase (0 address, 1 top, 2 impact, 3 finish), with partial swings as for the built golfer
+    const T = (k, ph) => ph <= 1 ? k.ta + (k.top - k.ta) * Math.max(0, ph) : ph <= 2 ? k.top + (k.imp - k.top) * (ph - 1) : k.imp + (k.fin - k.imp) * Math.min(1, ph - 2);
+    function poseSwing(p, club, part) {
+      const putt = club === PUTTER, k = putt ? kp : kd, a1 = putt ? A.putt : A.drive, a2 = putt ? A.putt2 : A.drive2;
+      hold.position.copy(k.off);
+      M.t = !part ? T(k, p) : p <= 1 ? T(k, p * part.pTop) : p <= 2 ? T(k, part.pDown + (2 - part.pDown) * (p - 1) * (p - 1) * (3 - 2 * (p - 1))) : T(k, 2 + Math.min(1, p - 2) * Math.pow(part.fin, 2.6));
+      if (!part) setPose([[a1, T(k, p), 1]]);
+      else if (p <= 1) setPose([[a1, T(k, p * part.pTop), 1]]);
+      else if (p <= 2) { const t = p - 1, e = t * t * (3 - 2 * t), w0 = Math.min(1, t / 0.4), w = w0 * w0 * (3 - 2 * w0);
+        setPose(w >= 1 ? [[a2, T(k, part.pDown + (2 - part.pDown) * e), 1]] : [[a1, T(k, part.pTop), 1 - w], [a2, T(k, part.pDown + (2 - part.pDown) * e), w]]); }
+      else setPose([[a1, T(k, 2 + Math.min(1, p - 2) * Math.pow(part.fin, 2.6)), 1]]);
+    }
+    // the trail hand onto the grip, just below the lead hand: a two-bone reach with the shoulder and elbow, keeping the elbow's side
+    // of the bend and the hand's own grip angle
+    const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _p = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _hq = new THREE.Quaternion();
+    function turnBone(b, q) { b.getWorldQuaternion(_q2); const pq = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert(); b.quaternion.copy(pq.multiply(q.clone().multiply(_q2))); b.updateMatrixWorld(true); }
+    function trailOnGrip(gw, dw) {                                 // gw: lead grip (world), dw: shaft direction (world)
+      BN.rh.getWorldQuaternion(_hq);
+      const palm = BN.rm.getWorldPosition(new THREE.Vector3()).sub(BN.rh.getWorldPosition(_c)).multiplyScalar(0.55);
+      const t = gw.clone().addScaledVector(dw, 0.085 * grp.scale.x).sub(palm);
+      BN.ra.getWorldPosition(_a); BN.rfa.getWorldPosition(_b); BN.rh.getWorldPosition(_c);
+      const l1 = _a.distanceTo(_b), l2 = _b.distanceTo(_c), at0 = t.clone().sub(_a), d = Math.min(Math.max(at0.length(), 1e-4), (l1 + l2) * 0.999), u = at0.normalize();
+      const cosA = Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), perp = _b.clone().sub(_a); perp.addScaledVector(u, -perp.dot(u));
+      if (perp.lengthSq() < 1e-10) return; perp.normalize();
+      const elbow = _a.clone().addScaledVector(u, l1 * cosA).addScaledVector(perp, l1 * Math.sqrt(1 - cosA * cosA));
+      turnBone(BN.ra, _q1.setFromUnitVectors(_b.clone().sub(_a).normalize(), elbow.clone().sub(_a).normalize()));
+      BN.rfa.getWorldPosition(_b); BN.rh.getWorldPosition(_c);
+      turnBone(BN.rfa, _q1.setFromUnitVectors(_c.clone().sub(_b).normalize(), t.clone().sub(_b).normalize()));
+      const pq = BN.rh.parent.getWorldQuaternion(new THREE.Quaternion()).invert(); BN.rh.quaternion.copy(pq.multiply(_hq)); BN.rh.updateMatrixWorld(true);
+    }
+    function drawClub(club, ik) {
+      const c = M.club(club), q = qAt(BN.lh), g = grip(), e1 = c.e1.clone().applyQuaternion(q);
+      let ld = c.dir; if (c.dirImp && M.t != null) { const u = (M.t - c.imp) / c.wid, w = Math.exp(-u * u); ld = c.dir.clone().lerp(c.dirImp, w).normalize(); }
+      let dir = ld.clone().applyQuaternion(q);
+      if (c.pend) { const arm = g.clone().sub(at(BN.la).lerp(at(BN.ra), 0.5)).normalize(), r = new THREE.Quaternion().setFromUnitVectors(c.pend.arm0, arm); dir = c.pend.dir0.clone().applyQuaternion(r); e1.copy(V(1, 0, 0).applyQuaternion(r)); }
+      if (ik !== false) { const gw = g.clone().applyMatrix4(grp.matrixWorld), dw = dir.clone().applyQuaternion(grp.getWorldQuaternion(new THREE.Quaternion())); trailOnGrip(gw, dw); }
+      e1.addScaledVector(dir, -e1.dot(dir)).normalize();
+      setBone(B.grip, g.clone().addScaledVector(dir, -0.06), g.clone().addScaledVector(dir, 0.2)); const end = g.clone().addScaledVector(dir, c.L); setBone(B.shaft, g, end);
+      clubHead.position.copy(end); clubHead.quaternion.setFromUnitVectors(V(1, 0, 0), e1);
+      const putt = club === PUTTER; clubHead.scale.set(putt ? 0.11 : club < 3 ? 0.12 : 0.08, putt ? 0.03 : club < 3 ? 0.05 : 0.045, putt ? 0.03 : club < 3 ? 0.1 : 0.02);
+      const f = at(BN.lf).add(at(BN.rf)).multiplyScalar(0.5), hp = at(BN.hips);
+      shadow.position.set(f.x + (hp.x - f.x) * 0.4 + 0.06, 0.03, f.z + (hp.z - f.z) * 0.4 + 0.04); shadow.scale.set(Math.max(0.9, Math.abs(at(BN.lf).x - at(BN.rf).x) + 0.6), 0.75, 1);
+    }
+    // swap the built figure out (kept for "My swing")
+    const KEEP = new Set([B.shaft, B.grip, clubHead, shadow, hold]), PROC = grp.children.filter(o => !KEEP.has(o));
+    let shown = null;
+    M.show = on => { if (shown === on) return; shown = on; hold.visible = on;
+      PROC.forEach(o => { if (on) { o.userData.vis0 = o.visible; o.visible = false; } else if (o.userData.vis0 != null) o.visible = o.userData.vis0; }); };
+    M.draw = (p, club, part, power) => {
+      M.club(club); M.show(true);
+      if (club === PUTTER && !part) { const k = Math.max(0.2, Math.min(1, 0.25 + 0.75 * Math.min(1, power))); part = k >= 0.99 ? null : { pTop: k, pDown: 2 - k, fin: Math.min(1, 0.3 + k) }; }
+      poseSwing(p, club, part); drawClub(club);
+    };
+    // the long-putt celebration: blends from the putt's finish into the clip's own celebration; the hips stay over the spot
+    M.celebrate = (t, fromPhase, power) => {
+      M.club(PUTTER); M.show(true); const kv = K.victory, tv = kv.fin + t, w = Math.min(1, t / 0.35); M.t = null;
+      hold.position.copy(kv.off);
+      setPose(w >= 1 ? [[A.victory, Math.min(kv.dur, tv), 1]] : [[A.putt, T(kp, fromPhase), 1 - w], [A.victory, tv, w]]);
+      BN.hips.position.x = kv.hips.x; BN.hips.position.z = kv.hips.z; grp.updateMatrixWorld(true); inv.copy(grp.matrixWorld).invert(); grp.getWorldQuaternion(gq).invert();
+      drawClub(PUTTER, false); return tv < kv.dur - 0.1;
+    };
+    M.mixer = mixer; M.ready = true; hold.visible = false;
+    if (useModel()) { M.show(true); if (state.mode === 'rest' && !G.anim) G.place(); }
+  }
+  G.celebrate = () => { if (!useModel() || !M.K || !M.K.victory) return false; G.cele = { t: 0, from: G.phase }; return true; };
   G.tick = (dt) => {
     dt *= (window.__swingSlow || 1) * (window.SLOWMO ? 0.25 : 1);   // slow-mo button (¼ speed); __swingSlow is a test hook
-    if (G.debug != null) { G.place(); grp.visible = true; render(G.pose(G.debug, state.club, G.debugPower || 0.9)); return; }
+    if (G.debug != null) { G.place(); grp.visible = true; if (useModel()) M.draw(G.debug, state.club, G.debugPart || null, G.debugPower || 0.9); else { if (M.show) M.show(false); render(G.pose(G.debug, state.club, G.debugPower || 0.9)); } return; }
     if (G.anim) {            // downswing / follow-through after release
       // the whole swing plays after the meter is done: backswing, transition, downswing (ball leaves at impact), follow-through
       G.anim.t += dt; const a = G.anim, putt = a.club === PUTTER, rec = G.rec && !putt;
@@ -3123,14 +3295,17 @@ const golfer = (function () {
       if (a.t > tBack + tDown + tFol + 1.6 && state.mode !== 'flight' && state.mode !== 'roll') G.anim = null;
     } else if (state.mode === 'rest') { G.phase = 0; G.place(); }   // address while the meter runs
     G.power = meter.phase ? Math.max(0.05, (meter.pos - M_BOT) / (M_TOP - M_BOT)) : G.power;
+    if (G.cele) { G.cele.t += dt; grp.visible = true; if (!useModel() || !M.celebrate(G.cele.t, Math.min(3, G.cele.from), G.anim ? G.anim.power : 0.5)) G.cele = null; else return; }
     grp.visible = !state.done || G.anim;
     shadow.material.opacity = SHADOW_AT && grp.position.distanceTo(SHADOW_AT) < 16 ? 0.45 : 1;
-    if (grp.visible) render(G.anim ? G.swingPose(G.phase, G.anim) : G.pose(G.phase, state.club, G.power));
+    if (grp.visible) {
+      if (useModel()) M.draw(G.phase, G.anim ? G.anim.club : state.club, G.anim ? G.anim.part : null, G.anim ? G.anim.power : G.power);
+      else { if (M.show) M.show(false); render(G.anim ? G.swingPose(G.phase, G.anim) : G.pose(G.phase, state.club, G.power)); } }
   };
   // stand at the ball before swinging: a ball dropped / replayed in practice moves before the last swing's finish has ended
   G.release = (power, fire) => { G.anim = null; G.place(); G.anim = { t: 0, club: state.club, power, fire }; G.pending = true; };
   // the ball was placed somewhere new: end a finished swing now so the golfer steps up to it (a swing that hasn't struck the ball yet keeps going)
-  G.settle = () => { if (G.anim && !G.anim.fire) G.anim = null; };
+  G.settle = () => { if (G.anim && !G.anim.fire) G.anim = null; G.cele = null; };
   G.proc = proceduralPose;
   G.dispose = () => { try { document.getElementById('gpsLabels').innerHTML = ''; } catch (e) {} scene.remove(grp); [cyl, sph, box, limbGeo, torsoGeo, hipsGeo, shoeGeo, headGeo, collarGeo, sleeveGeo, shadowGeo, bandGeo].forEach(g => g.dispose()); shadowTex.dispose(); };
   return G;
@@ -3386,7 +3561,7 @@ if (MODE === 'practice') {
   const liveWind = WIND.clone();
   btn('pWind').textContent = 'Wind: live'; btn('pWind').onclick = e => { e.stopPropagation(); prac.calm = !prac.calm; if (prac.calm) WIND.set(0, 0, 0); else WIND.copy(liveWind); btn('pWind').textContent = prac.calm ? 'Wind: calm' : 'Wind: live'; updateUI(); };
 }
-window.__golf = { pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
+window.__golf = { holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
 // for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
 window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
