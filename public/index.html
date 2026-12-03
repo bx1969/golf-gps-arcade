@@ -3405,7 +3405,12 @@ function updateCamera(dt) {
   const b = state.ball; let tp, tl;
   let greenTop = false, greenUp = null;
   if (fly.on) { flyCamera(dt); return; }
-  if ((state.overview && state.club === PUTTER && state.mode === 'rest' && !forceHole) || forceGreen) {
+  if (golfer.cele) {
+    // long-putt celebration: swing round in front of the golfer, a little toward the hole, framing him head to toe
+    const g = golfer.grp; g.updateMatrixWorld(); const pt = camera.aspect < 0.9;
+    tp = g.localToWorld(new THREE.Vector3(1.6, 1.25, pt ? 5.2 : 3.9)); tp.y = Math.max(tp.y, sampleH(tp.x, tp.z) + 0.8);
+    tl = g.localToWorld(new THREE.Vector3(0.3, 0.95, 0));
+  } else if ((state.overview && state.club === PUTTER && state.mode === 'rest' && !forceHole) || forceGreen) {
     // whole green from straight above, putt line pointing up the screen (practice 'Move flag' frames just the green)
     const gc = centroid(ourGreen); let R = 0; ourGreen.forEach(([x, z]) => R = Math.max(R, Math.hypot(x - gc[0], z - gc[1])));
     const cx = forceGreen ? gc[0] : (gc[0] * 2 + b.x) / 3, cz = forceGreen ? gc[1] : (gc[1] * 2 + b.z) / 3;
@@ -3446,7 +3451,7 @@ function updateCamera(dt) {
     tl = b.clone().addScaledVector(f, ahead).add(new THREE.Vector3(0, pt ? (putt ? -1.2 : -6) : (putt ? 0 : 2), 0));
   }
   if (camSnap) { camPos.copy(tp); camLook.copy(tl); camSnap = false; }
-  const k = 1 - Math.exp(-dt * (state.mode === 'flight' ? 2.5 : 4)); camPos.lerp(tp, k); camLook.lerp(tl, k);
+  const k = 1 - Math.exp(-dt * (state.mode === 'flight' ? 2.5 : golfer.cele ? 7 : 4)); camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (greenTop) camera.up.set(greenUp.x, 0, greenUp.z); else camera.up.set(0, 1, 0);
   contours.setTop(greenTop);
   camera.position.copy(camPos); camera.lookAt(camLook);
