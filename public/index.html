@@ -861,7 +861,7 @@ function loadGolferGLTF(kind) {
       return g; }); }   // the materials as loaded, before any colours
   return C[file];
 }
-const VISOR_FIT = { y: -0.02, z: 0.07, tilt: 0.1, s: 0.85, yaw: 0 };   // where the visor sits in the hat frame (head centre at the brow line)
+const VISOR_FIT = { y: -0.02, z: 0.07, tilt: 0.1, s: 0.85, yaw: 0 }, CAP_FIT = { y: -0.04, z: -0.035, tilt: 0.12, s: 0.105, yaw: 0 };   // where the visor sits in the hat frame (head centre at the brow line)
 // "My golfer" hat on the model, riding on its head bone (sizes in the built golfer's metres, where the skull's centre to its crown is 0.116)
 function hatOnGolfer(root, LK, frame) {
   const head = frame && root.getObjectByName(frame.bone), HS = LK.headStyle; if (!head) return null;
@@ -871,12 +871,14 @@ function hatOnGolfer(root, LK, frame) {
   const sph = new THREE.SphereGeometry(1, 28, 18), band = new THREE.TorusGeometry(1, HS === 'visor' ? 0.1 : 0.22, 8, 30); band.rotateX(Math.PI / 2);
   const G = new THREE.Group(); G.name = 'golferHat'; G.position.copy(frame.center); G.quaternion.copy(frame.quat); G.scale.copy(frame.scale);
   const add = (geo, pos, sc, rx) => { const m = new THREE.Mesh(geo, mat); m.position.set(...pos); m.scale.set(...sc); if (rx) m.rotation.x = rx; m.castShadow = true; m.renderOrder = 9; G.add(m); return m; };
-  if (HS === 'cap') { add(sph, [0, 0.03, 0], [0.12, 0.095, 0.12]); add(sph, [0, 0.005, 0.115], [0.09, 0.012, 0.075]); }
-  else if (HS === 'visor') {   // a modelled tennis visor (models/visor.glb: metres, band centred, band bottom at 0, brim toward -z)
-    const ld = window.__visorGLTF || (window.__visorGLTF = new Promise((res, rej) => { const l = new THREE.GLTFLoader(); if (THREE.MeshoptDecoder) l.setMeshoptDecoder(THREE.MeshoptDecoder); l.load('models/visor.glb', res, undefined, rej); }));
+  if (HS === 'cap' || HS === 'visor') {
+    // modelled hats: models/cap.glb (a golf cap: head opening of radius 1 at y = 0, brim toward +z) and models/visor.glb (metres, band
+    // centred, band bottom at 0, brim toward -z); each sits by its FIT in the hat frame (head centre at the brow line)
+    const F = HS === 'cap' ? CAP_FIT : VISOR_FIT, file = 'models/' + HS + '.glb', C = window.__hatGLTF || (window.__hatGLTF = {});
+    const ld = C[file] || (C[file] = new Promise((res, rej) => { const l = new THREE.GLTFLoader(); if (THREE.MeshoptDecoder) l.setMeshoptDecoder(THREE.MeshoptDecoder); l.load(file, res, undefined, rej); }));
     ld.then(v => { if (G.parent !== head) return; v.scene.traverse(o => { if (!o.isMesh) return;
       const m = o.clone(); m.material = new THREE.MeshLambertMaterial({ color: col, side: THREE.DoubleSide }); m.castShadow = true; m.renderOrder = 9;   // (keeps the file's own unpacking scale)
-      const w = new THREE.Group(); w.add(m); w.rotation.set(VISOR_FIT.tilt, VISOR_FIT.yaw, 0); w.position.set(0, VISOR_FIT.y, VISOR_FIT.z); w.scale.setScalar(VISOR_FIT.s); G.add(w); }); }).catch(() => {}); }
+      const w = new THREE.Group(); w.add(m); w.rotation.set(F.tilt, F.yaw, 0); w.position.set(0, F.y, F.z); w.scale.setScalar(F.s); G.add(w); }); }).catch(() => {}); }
   else if (HS === 'gatsby') { add(sph, [0, 0.04, 0.022], [0.124, 0.085, 0.142], 0.16); add(sph, [0, -0.004, 0.142], [0.078, 0.009, 0.055], 0.22); }
   else if (HS === 'beanie') { add(sph, [0, 0.025, -0.004], [0.113, 0.106, 0.119]); add(band, [0, -0.004, 0], [0.104, 0.085, 0.11]); add(sph, [0, 0.138, -0.012], [0.03, 0.03, 0.03]); }
   head.add(G); return G;
