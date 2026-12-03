@@ -830,10 +830,46 @@ function loadGolferGLTF(shorts) {
   if (!THREE.GLTFLoader || window.__noGolferModel) return Promise.reject(new Error('no loader'));
   const file = 'models/golfer_' + (shorts ? 'shorts' : 'pants') + '.glb', C = window.__golferGLTF || (window.__golferGLTF = {});
   if (!C[file]) { const ld = new THREE.GLTFLoader(); if (THREE.MeshoptDecoder) ld.setMeshoptDecoder(THREE.MeshoptDecoder); C[file] = new Promise((res, rej) => ld.load(file, res, undefined, rej))
-    .then(g => { g.orig = {}; g.scene.traverse(o => { if (o.isMesh) g.orig[o.name] = o.material; }); return g; }); }   // the materials as loaded, before any colours
+    .then(g => { g.orig = {}; g.scene.traverse(o => { if (o.isMesh) g.orig[o.name] = o.material; });
+      // where a hat sits, in the head bone's own frame, measured in the rest pose: centre of the skull, up through the crown, face forward
+      // (the file can hold several copies of the skeleton; use the head bone the body itself is skinned to)
+      let body = null; g.scene.traverse(o => { if (o.isSkinnedMesh && /^(Ch\d+_)?Body$/i.test(o.name)) body = o; });
+      const bones = body ? body.skeleton.bones : [], head = bones.find(b => /^mixamorigHead(_\d+)?$/.test(b.name));
+      if (head) { g.scene.updateMatrixWorld(true);
+        const qi = head.getWorldQuaternion(new THREE.Quaternion()).invert();            // the rest pose stands upright and faces +z
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(qi), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(qi); fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+        const x = new THREE.Vector3().crossVectors(up, fwd);
+        // the head's real size: the body's vertices that ride on the head bone, in the head's frame (x across, up, fwd)
+        const lo = new THREE.Vector3(1e9, 1e9, 1e9), hi = lo.clone().negate(), v = new THREE.Vector3();
+        g.scene.traverse(o => { if (!o.isSkinnedMesh || !/^(Ch\d+_)?Body$/i.test(o.name)) return; const hi0 = o.skeleton.bones.indexOf(head); if (hi0 < 0) return;
+          const M = o.skeleton.boneInverses[hi0].clone().multiply(o.bindMatrix), P = o.geometry.attributes.position, SI = o.geometry.attributes.skinIndex, SW = o.geometry.attributes.skinWeight;
+          for (let i = 0; i < P.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (SI.getComponent(i, k) === hi0) w += SW.getComponent(i, k); if (w < 0.97) continue;   // firmly on the head (not the neck)
+            v.fromBufferAttribute(P, i).applyMatrix4(M); const q = [v.dot(x), v.dot(up), v.dot(fwd)]; lo.min(v.set(...q)); hi.max(v.set(...q)); } });
+        if (hi.x > lo.x) { const c = lo.clone().add(hi).multiplyScalar(0.5), h = hi.clone().sub(lo).multiplyScalar(0.5);
+          // the built golfer's head is an oval 0.1 wide, 0.116 high, 0.106 deep (metres) around its centre; hats are sized for it.
+          // The skull's top half sets the height (the face and jaw hang below it); a little room for hair.
+          const crown = hi.y - c.y;     // the hat's centre goes up to the brow line, a third of the way to the crown
+          g.hat = { center: x.clone().multiplyScalar(c.x).addScaledVector(up, c.y + crown * 0.34).addScaledVector(fwd, c.z), quat: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, fwd)),
+            scale: new THREE.Vector3(h.x / 0.1 * 1.02, crown / 0.116 * 0.8, h.z / 0.106 * 1.0), bone: head.name }; } }
+      return g; }); }   // the materials as loaded, before any colours
   return C[file];
 }
-// lit materials, with "My golfer" colours on the clothes
+// "My golfer" hat on the model, riding on its head bone (sizes in the built golfer's metres, where the skull's centre to its crown is 0.116)
+function hatOnGolfer(root, LK, frame) {
+  const head = frame && root.getObjectByName(frame.bone), HS = LK.headStyle; if (!head) return null;
+  const old = head.getObjectByName('golferHat'); if (old) head.remove(old);
+  if (!['cap', 'visor', 'gatsby', 'beanie'].includes(HS)) return null;
+  const col = new THREE.Color(String(LK.head || '#f2f2f2')).convertSRGBToLinear(), mat = new THREE.MeshLambertMaterial({ color: col });
+  const sph = new THREE.SphereGeometry(1, 28, 18), band = new THREE.TorusGeometry(1, HS === 'visor' ? 0.1 : 0.22, 8, 30); band.rotateX(Math.PI / 2);
+  const G = new THREE.Group(); G.name = 'golferHat'; G.position.copy(frame.center); G.quaternion.copy(frame.quat); G.scale.copy(frame.scale);
+  const add = (geo, pos, sc, rx) => { const m = new THREE.Mesh(geo, mat); m.position.set(...pos); m.scale.set(...sc); if (rx) m.rotation.x = rx; m.castShadow = true; m.renderOrder = 9; G.add(m); return m; };
+  if (HS === 'cap') { add(sph, [0, 0.03, 0], [0.12, 0.095, 0.12]); add(sph, [0, 0.005, 0.115], [0.09, 0.012, 0.075]); }
+  else if (HS === 'visor') { add(band, [0, 0.03, 0], [0.1, 0.2, 0.107]); add(sph, [0, 0.022, 0.118], [0.09, 0.009, 0.08], 0.12); }
+  else if (HS === 'gatsby') { add(sph, [0, 0.04, 0.022], [0.124, 0.085, 0.142], 0.16); add(sph, [0, -0.004, 0.142], [0.078, 0.009, 0.055], 0.22); }
+  else if (HS === 'beanie') { add(sph, [0, 0.025, -0.004], [0.113, 0.106, 0.119]); add(band, [0, -0.004, 0], [0.104, 0.085, 0.11]); add(sph, [0, 0.138, -0.012], [0.03, 0.03, 0.03]); }
+  head.add(G); return G;
+}
+// lit materials, with "My golfer" colours on the clothes and skin
 function dressGolfer(root, LK, orig) {
   // "My golfer" colours tint the clothes: the texture turns to a light grey with its detail kept, then takes the colour
   // (brightness is judged only where this part's own vertices sample the texture, since some characters share one texture)
@@ -848,10 +884,21 @@ function dressGolfer(root, LK, orig) {
     x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.flipY = tex.flipY; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; return t; };
   const pick = k => { const h = String(LK[k] || '').toLowerCase(); return h && h !== LOOK_DEF[k] ? h : null; };
   const tintFor = n => /Top|Sweater/i.test(n) ? pick('shirt') : /Bottom|Pants/i.test(n) ? pick('pants') : /Shoe/i.test(n) ? pick('shoes') : /^(Ch\d+_)?Hair$/i.test(n) && LK.headStyle === 'hair' ? pick('head') : null;
+  // skin keeps its texture (lips, brows, shading) and is shifted toward your skin colour: the texture is multiplied by the ratio of your
+  // colour to the skin's own average colour where the body's vertices sample it
+  const skinRatio = (tex, geo, hex) => { const im = tex.image, c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+    const a = x.getImageData(0, 0, c.width, c.height).data, W = c.width, Hh = c.height, uv = geo.attributes.uv, sum = [0, 0, 0]; let n = 0;
+    for (let j = 0; uv && j < uv.count; j += 3) { let u = uv.getX(j) % 1, v = uv.getY(j) % 1; if (u < 0) u += 1; if (v < 0) v += 1; if (tex.flipY) v = 1 - v;
+      const i = (Math.min(Hh - 1, Math.floor(v * Hh)) * W + Math.min(W - 1, Math.floor(u * W))) * 4, L = 0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2];
+      if (L > 40 && L < 245 && a[i] > a[i + 2]) { sum[0] += a[i]; sum[1] += a[i + 1]; sum[2] += a[i + 2]; n++; } }       // skin-like pixels only (not eyes, hair or shadow)
+    if (!n) return null; const own = new THREE.Color(sum[0] / n / 255, sum[1] / n / 255, sum[2] / n / 255).convertSRGBToLinear(), want = new THREE.Color(hex).convertSRGBToLinear();
+    return new THREE.Color(Math.min(2.5, want.r / Math.max(0.02, own.r)), Math.min(2.5, want.g / Math.max(0.02, own.g)), Math.min(2.5, want.b / Math.max(0.02, own.b))); };
+  const skin = pick('skin');
   root.traverse(o => {
     if (!o.isMesh) return; const m0 = (orig && orig[o.name]) || o.material, tint = tintFor(o.name);
     const m = new THREE.MeshLambertMaterial({ map: m0.map, alphaTest: m0.alphaTest, side: m0.side });
     if (tint && m0.map) { m.map = tintTex(m0.map, /Hair/i.test(o.name) ? 0.75 : 0.82, o.geometry); m.color = new THREE.Color(tint).convertSRGBToLinear(); }
+    else if (skin && m0.map && /^(Ch\d+_)?Body$/i.test(o.name)) { const r = skinRatio(m0.map, o.geometry, skin); if (r) m.color = r; }
     if (!m0.alphaTest) { m.transparent = true; m.opacity = 1; }      // sorts after the green's arrows/contours, as the built figure does
     o.material = m; o.castShadow = true; o.frustumCulled = false; o.renderOrder = 9;
   });
@@ -868,7 +915,7 @@ function drawLookPreview(cv) {
       GP.scene.add(new THREE.HemisphereLight(0xdfeaf5, 0x6b7f5a, 0.75 * Math.PI)); const d = new THREE.DirectionalLight(0xfff4e0, 0.9 * Math.PI); d.position.set(2, 4, 5); GP.scene.add(d);
       GP.cam = new THREE.PerspectiveCamera(26, cv.width / cv.height, 0.1, 50); }
     if (GP.root) GP.scene.remove(GP.root);
-    const root = GP.root = THREE.cloneSkinned(g.scene); dressGolfer(root, L, g.orig); GP.scene.add(root);
+    const root = GP.root = THREE.cloneSkinned(g.scene); dressGolfer(root, L, g.orig); hatOnGolfer(root, L, g.hat); GP.scene.add(root);
     const clip = g.animations.find(a => a.name === 'victory') || g.animations[0], mx = new THREE.AnimationMixer(root);   // standing at ease near the end of the celebration
     mx.clipAction(clip).play(); mx.setTime(clip.duration * 0.86); root.rotation.y = -0.5; root.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(root, true), c = bb.getCenter(new THREE.Vector3()), h = bb.max.y - bb.min.y;
@@ -928,9 +975,9 @@ function renderLookCard() {
   box.innerHTML = `<h2 class="pt">My Golfer</h2><p class="pd">Make the Arcade golfer look like you. ${src}</p>
     <label class="lkS lkName">Name on the leaderboard<input id="lkName" maxlength="24" placeholder="Your name" value="${String(PROFILE.name || '').replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';')}"></label>
     <div class="lkRow"><canvas id="lkCanvas" width="150" height="230"></canvas><div class="lkGrid">
-      ${col('shirt', 'Shirt')}${col('pants', L.legs === 'shorts' ? 'Shorts' : 'Trousers')}${col('shoes', 'Shoes')}${col('skin', 'Skin')}${L.headStyle === 'bald' ? '' : col('head', { hair: 'Hair', visor: 'Visor', beanie: 'Beanie' }[L.headStyle] || 'Cap')}
-      ${sel('headStyle', 'Head', [['cap', 'Cap'], ['visor', 'Visor'], ['gatsby', 'Gatsby cap'], ['beanie', 'Beanie'], ['hair', 'Hair, no hat'], ['bald', 'Bald / shaved']])}${sel('sleeves', 'Sleeves', [['short', 'Short'], ['long', 'Long']])}
-      ${sel('legs', 'Legs', [['pants', 'Trousers'], ['shorts', 'Shorts']])}${sel('build', 'Build', [['slim', 'Slim'], ['regular', 'Regular'], ['broad', 'Broad']])}${sel('height', 'Height', hts)}
+      ${sel('legs', 'Golfer', [['pants', 'Sweater & trousers'], ['shorts', 'T-shirt & shorts']])}
+      ${col('shirt', L.legs === 'shorts' ? 'Shirt' : 'Sweater')}${col('pants', L.legs === 'shorts' ? 'Shorts' : 'Trousers')}${col('shoes', 'Shoes')}${col('skin', 'Skin')}${col('head', { hair: 'Hair', visor: 'Visor', beanie: 'Beanie', gatsby: 'Cap' }[L.headStyle] || 'Cap')}
+      ${sel('headStyle', 'Head', [['cap', 'Cap'], ['visor', 'Visor'], ['gatsby', 'Gatsby cap'], ['beanie', 'Beanie'], ['hair', 'No hat']])}${sel('height', 'Height', hts)}
     </div></div>
     <div class="lkAct">${vid ? '<button class="btnS" id="lkAuto">Use colours from my video</button>' : ''}${lookIsDefault() ? '' : '<button class="btnS" id="lkReset">Default golfer</button>'}<span class="lkNote">Changes show on the next hole you load.</span></div>`;
   const cv = document.getElementById('lkCanvas'); drawLookPreview(cv);
@@ -3198,7 +3245,7 @@ const golfer = (function () {
   })();
   function setupModel(gltf) {
     const root = gltf.scene, hold = new THREE.Group(); hold.add(root); grp.add(hold); hold.rotation.y = Math.PI / 2;   // the capture faces -x with the target at +z
-    dressGolfer(root, LK, gltf.orig);
+    dressGolfer(root, LK, gltf.orig); hatOnGolfer(root, LK, gltf.hat);
     const bone = n => root.getObjectByName('mixamorig' + n), BN = { hips: bone('Hips'), lh: bone('LeftHand'), lm: bone('LeftHandMiddle1'), rh: bone('RightHand'), rm: bone('RightHandMiddle1'),
       ra: bone('RightArm'), la: bone('LeftArm'), rfa: bone('RightForeArm'), lf: bone('LeftFoot'), rf: bone('RightFoot'), lt: bone('LeftToeBase'), rt: bone('RightToeBase') };
     if (Object.values(BN).some(b => !b)) { console.warn('golfer model: missing bones'); return; }
