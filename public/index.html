@@ -787,7 +787,7 @@ function lookFromFrames(fr, r) {
   }
   return any ? out : null;
 }
-const LOOK_DEF = { shirt: '#2f6fb0', pants: '#3a3f47', shoes: '#f2f2f2', skin: '#e0b48f', head: '#f2f2f2', headStyle: 'cap', sleeves: 'short', legs: 'pants', build: 'regular', height: 0 };
+const LOOK_DEF = { shirt: '#2f6fb0', pants: '#3a3f47', shoes: '#f2f2f2', skin: '#e0b48f', head: '#f2f2f2', headStyle: 'cap', sleeves: 'short', legs: 'shorts', build: 'regular', height: 0 };
 const MYLOOK = { auto: null, mine: {}, off: false };   // auto: read from the video · mine: your own picks (win over auto) · off: default golfer
 const rgbHex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 function autoLook() {
