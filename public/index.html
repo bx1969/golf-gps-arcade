@@ -2350,6 +2350,7 @@ const flagCloth = (function () {
     const mk = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshLambertMaterial({ color: 0xd4a017 })); mk.position.set(x, sampleH(x, z) + 0.1, z); scene.add(mk); });
 })();
 // ball, trail, aim line
+var ballK = 0.5;   // ball size factor: 1 while it moves, 0.5 at rest
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333, transparent: true, opacity: 1 })); ballMesh.renderOrder = 10;   // transparent so it sorts after (on top of) the slope arrows
 ballMesh.castShadow = true; scene.add(ballMesh);
 const trailGeo = new THREE.BufferGeometry(); const trailPos = new Float32Array(3 * 2000); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3)); trailGeo.setDrawRange(0, 0);
@@ -3233,11 +3234,13 @@ const golfer = (function () {
       const ball = V(bx, 0.02, g.z + h), dir = ball.clone().sub(g).normalize(), qi = qAt(BN.lh).invert();
       // the putter swings as a pendulum from the shoulders (the capture's wrists roll too much for a putting stroke)
       const pend = putt ? { arm0: g.clone().sub(at(BN.la).lerp(at(BN.ra), 0.5)).normalize(), dir0: dir.clone() } : null;
-      return { ball, L, dir: dir.applyQuaternion(qi), e1: V(1, 0, 0).applyQuaternion(qi), pend };
+      // the ball sits just in front of the clubface (toward the target), clear of the head
+      const face = (putt ? 0.11 : club < 3 ? 0.12 : 0.08) / 2 + 0.035;
+      return { ball: ball.clone().add(V(face, 0, 0)), aim: ball, L, dir: dir.applyQuaternion(qi), e1: V(1, 0, 0).applyQuaternion(qi), pend };
     }
     // near impact the club is steered so its head comes through the ball (the capture's wrists alone leave it a little high)
     function impAim(c, club) { const k = club === PUTTER ? K.putt : K.drive; hold.position.copy(k.off); setPose([[k.act, k.imp, 1]]);
-      c.dirImp = c.ball.clone().sub(grip()).normalize().applyQuaternion(qAt(BN.lh).invert()); c.wid = club === PUTTER ? 0.3 : 0.11; c.imp = k.imp; }
+      c.dirImp = c.aim.clone().sub(grip()).normalize().applyQuaternion(qAt(BN.lh).invert()); c.wid = club === PUTTER ? 0.3 : 0.11; c.imp = k.imp; }
     M.club = club => { let c = CLUB[club]; if (!c) c = CLUB[club] = clubAt(club === PUTTER ? K.putt : K.drive, club);
       if (!c.dirImp && M.keyed) impAim(c, club); return c; };
     M.ball = club => M.club(club).ball;
@@ -3246,7 +3249,7 @@ const golfer = (function () {
     const kd = keyClip('drive', A.drive), kp = keyClip('putt', A.putt);
     { // top: the first peak of the lead hand's height (the hands finish higher still), impact: the clubhead nearest the ball after it
       hold.position.copy(kd.off); let best = -1e9; for (let t = kd.ta; t < Math.min(kd.dur, kd.ta + 1.6); t += 1 / 60) { setPose([[A.drive, t, 1]]); const y = at(BN.lh).y; if (y > best) { best = y; kd.top = t; } else if (y < best - 0.08) break; }
-      const b = M.ball(0); best = 1e9; for (let t = kd.top; t < Math.min(kd.dur, kd.top + 0.7); t += 1 / 120) { setPose([[A.drive, t, 1]]); const d = head(0).distanceTo(b); if (d < best) { best = d; kd.imp = t; } }
+      const b = M.club(0).aim; best = 1e9; for (let t = kd.top; t < Math.min(kd.dur, kd.top + 0.7); t += 1 / 120) { setPose([[A.drive, t, 1]]); const d = head(0).distanceTo(b); if (d < best) { best = d; kd.imp = t; } }
       kd.fin = Math.min(kd.dur, kd.imp + 0.75); kd.miss = best; }
     const puttKeys = (k, act) => { hold.position.copy(k.off); setPose([[act, k.ta, 1]]); const x0 = at(BN.lh).x; let best = 1e9;
       for (let t = k.ta; t < Math.min(k.dur, k.ta + 1.4); t += 1 / 60) { setPose([[act, t, 1]]); const x = at(BN.lh).x; if (x < best) { best = x; k.top = t; } }
@@ -3534,8 +3537,10 @@ function frame(t) {
   if (keys.ArrowLeft) aimBy(-AIM_STEP * dt * 60 * 0.6); if (keys.ArrowRight) aimBy(AIM_STEP * dt * 60 * 0.6);
   meterTick(t);
   if (state.mode === 'flight' || state.mode === 'roll') { const sub = 8, h = dt * 1.25 / sub; for (let i = 0; i < sub && (state.mode === 'flight' || state.mode === 'roll'); i++) step(h); }
-  if (golfer.model && golfer.model.ballInHand && golfer.cele) ballMesh.position.copy(golfer.model.ballInHand); else ballMesh.position.copy(state.ball); if (!(golfer.model && golfer.model.ballInHand && golfer.cele)) ballMesh.position.y += 0.04 - (state.mode === 'rest' && state.roughLie && state.roughAt === state.ball.x.toFixed(2) + ',' + state.ball.z.toFixed(2) ? ROUGH_LIES[state.roughLie].sink : 0);
-  const cd = camera.position.distanceTo(state.ball); const sc = camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18); ballMesh.scale.set(sc, sc, sc);
+  // the ball is drawn big so it can be followed in the air; when it isn't moving it is half that size (eased in and out)
+  ballK += ((state.mode === 'flight' || state.mode === 'roll' ? 1 : 0.5) - ballK) * (1 - Math.exp(-dt * 8));
+  if (golfer.model && golfer.model.ballInHand && golfer.cele) ballMesh.position.copy(golfer.model.ballInHand); else ballMesh.position.copy(state.ball); if (!(golfer.model && golfer.model.ballInHand && golfer.cele)) ballMesh.position.y += (0.04 - (state.mode === 'rest' && state.roughLie && state.roughAt === state.ball.x.toFixed(2) + ',' + state.ball.z.toFixed(2) ? ROUGH_LIES[state.roughLie].sink : 0)) * ballK;
+  const cd = camera.position.distanceTo(state.ball); const sc = (camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18)) * ballK; ballMesh.scale.set(sc, sc, sc);
   flagCloth.tick(t / 1000, dt);
   golfer.tick(dt);
   if (MODE === 'gps') gpsLabelsTick();
