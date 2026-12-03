@@ -2477,13 +2477,17 @@ function updateMeterGrid() {
 const toPower = pos => pos <= M_TOP ? Math.max(0.02, (pos - M_BOT) / (M_TOP - M_BOT)) : 1 + 0.15 * (pos - M_TOP) / (M_MAX - M_TOP);
 function meterPress() {
   if (MODE === 'gps' || state.done || (typeof golfer !== 'undefined' && golfer.pending)) return;
-  if (meter.phase === 0) { if (state.mode !== 'rest') return; meter.phase = 1; meter.t0 = performance.now(); meter.pos = M_BOT; $('meterMark').style.display = 'block'; $('meterPow').style.display = 'none'; $('meterTxt').textContent = 'Set power'; }
+  if (meter.phase === 0) { if (state.mode !== 'rest') return; meter.phase = 1; meter.auto = false; meter.t0 = performance.now(); meter.pos = M_BOT; $('meterMark').style.display = 'block'; $('meterPow').style.display = 'none'; $('meterTxt').textContent = 'Set power'; }
   else if (meter.phase === 1 && state.club === PUTTER) { meter.power = toPower(meter.pos); $('meterPow').style.display = 'block'; $('meterPow').style.bottom = (meter.pos * 100) + '%'; release(0); }
   else if (meter.phase === 1) { meter.power = toPower(meter.pos); meter.powPos = meter.pos; meter.phase = 2; meter.t0 = performance.now(); $('meterPow').style.display = 'block'; $('meterPow').style.bottom = (meter.pos * 100) + '%'; $('meterTxt').textContent = 'Stop on line'; }
+  else if (meter.phase === 2 && meter.auto && meter.pos > M_TOP) {   // came back off the top without a power click: this click sets power here
+    meter.auto = false; meter.power = toPower(meter.pos); meter.powPos = meter.pos; meter.t0 = performance.now();
+    $('meterPow').style.display = 'block'; $('meterPow').style.bottom = (meter.pos * 100) + '%'; $('meterTxt').textContent = 'Stop on line';
+  }
   else if (meter.phase === 2) { release(meter.pos - M_BOT); }
 }
 function release(acc) {
-  meter.phase = 0; if (Math.abs(acc) <= SWEET) acc = 0;
+  meter.phase = 0; meter.auto = false; if (Math.abs(acc) <= SWEET) acc = 0;
   const pw = meter.power; let msg;
   if (state.club === PUTTER) msg = Math.round(pw * 60) + ' ft putt'; else if (acc === 0) msg = 'Perfect strike'; else msg = (acc > 0 ? 'Early · ' : 'Late · ') + (state.club === PUTTER ? (acc > 0 ? 'pulled left' : 'pushed right') : (Math.abs(acc) > 0.06 ? (acc > 0 ? 'hook' : 'slice') : (acc > 0 ? 'draw' : 'fade')));
   if (pw > 1.005 && state.club !== PUTTER) msg += ' · overswing ' + Math.round(pw * 100) + '%';
@@ -2494,10 +2498,15 @@ function release(acc) {
 function meterTick(t) {
   if (meter.phase === 1) { // rise: ~1.0 s from bottom line to top line, keeps going into overswing zone
     meter.pos = M_BOT + (t - meter.t0) / 1000 * (M_TOP - M_BOT);
-    if (meter.pos >= M_MAX) { meter.pos = M_MAX; meterPress(); }
+    if (meter.pos >= M_MAX) {           // hit the top without a power click: turn back down. A click still in the over-100% zone sets power;
+      meter.pos = M_MAX;                 // once it drops below the gold line, power stays at the maximum and the next click is the accuracy click
+      if (state.club === PUTTER) meterPress();
+      else { meter.power = toPower(M_MAX); meter.powPos = M_MAX; meter.phase = 2; meter.auto = true; meter.t0 = t; }
+    }
   } else if (meter.phase === 2) { // fall faster, past the white line to the bottom
     const speed = 0.8 * (1 + Math.max(0, meter.power - 1) * 0.8);  // overswing makes the return quicker
     meter.pos = meter.powPos - (t - meter.t0) / 1000 * speed;
+    if (meter.auto && meter.pos <= M_TOP) { meter.auto = false; $('meterPow').style.display = 'block'; $('meterPow').style.bottom = (M_MAX * 100) + '%'; $('meterTxt').textContent = 'Stop on line'; }
     if (meter.pos <= 0) { meter.pos = 0; release(-M_BOT); }
   }
   if (meter.phase) { $('meterMark').style.bottom = (meter.pos * 100) + '%'; $('meterFill').style.height = (Math.max(meter.pos, 0) * 100) + '%'; }
