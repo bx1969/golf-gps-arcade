@@ -2801,7 +2801,8 @@ function updateUI() {
   $('toPin').textContent = state.done ? '—' : (surfAt(state.ball.x, state.ball.z) === S_GREEN || d < 20 ? (UNITS === 'm' ? d.toFixed(1) + ' m' : Math.round(d * 3.281) + ' ft') : du(d) + ' ' + ULs());
   { const sf = surfAt(state.ball.x, state.ball.z), RL = !state.done && sf === S_ROUGH ? roughLie() : null;
     $('lie').textContent = state.done ? 'Holed' : RL ? RL.name : SURF_NAME[sf] || '—';
-    const kind = state.done ? null : RL ? state.roughLie : ({ [S_TEE]: state.club === 0 ? 'tee' : 'teelow', [S_FAIR]: 'fairway', [S_FRINGE]: 'fringe', [S_GREEN]: 'green', [S_BUNKER]: 'bunker' })[sf] || null;
+    // the lie picture only once the ball has stopped (not while it flies, rolls or waits for a drop)
+    const kind = state.done || state.mode !== 'rest' ? null : RL ? state.roughLie : ({ [S_TEE]: state.club === 0 ? 'tee' : 'teelow', [S_FAIR]: 'fairway', [S_FRINGE]: 'fringe', [S_GREEN]: 'green', [S_BUNKER]: 'bunker' })[sf] || null;
     const pic = $('liePic'); if (kind) { if (pic.dataset.k !== kind) { pic.innerHTML = liePicSVG(kind); pic.dataset.k = kind; } pic.hidden = false; } else pic.hidden = true; }
   const cl = CLUBS[state.club]; $('clubName').textContent = cl[1]; $('clubDist').textContent = state.club === PUTTER ? 'grid = feet (level)' : du(bagYds(cl[0]) / 1.0936) + ' ' + UL();
   const dh = PIN.y - sampleH(state.ball.x, state.ball.z);
