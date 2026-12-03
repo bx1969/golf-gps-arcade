@@ -1738,6 +1738,18 @@ function sectionPinAt(s) {
   PIN = new THREE.Vector3(c[0], sampleH(c[0], c[1]), c[1]);
 })();
 
+// ---------- close-up grass: a small tiling texture of blades, ~0.5 = no change, made once ----------
+const GRASS_DETAIL = window.__grassDetail || (window.__grassDetail = (() => {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), rnd = mulberry(99);
+  x.fillStyle = 'rgb(112,112,112)'; x.fillRect(0, 0, N, N);
+  for (let i = 0; i < 5200; i++) {         // short blades, drawn on all four sides of the edge so the tile wraps seamlessly
+    const px = rnd() * N, py = rnd() * N, len = 4 + rnd() * 9, ang = -Math.PI / 2 + (rnd() - 0.5) * 0.9, v = rnd() < 0.5 ? 40 + rnd() * 50 | 0 : 170 + rnd() * 85 | 0;
+    x.strokeStyle = `rgba(${v},${v},${v},${0.5 + rnd() * 0.4})`; x.lineWidth = 0.8 + rnd() * 1.2;
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { x.beginPath(); x.moveTo(px + ox, py + oy); x.lineTo(px + ox + Math.cos(ang) * len, py + oy + Math.sin(ang) * len); x.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+})());
+
 // ---------- three.js scene ----------
 const canvas = document.getElementById('c');
 const renderer = RENDERER || (RENDERER = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }));
@@ -1757,6 +1769,33 @@ const OVERCAST = RAIN > 0 ? 1 : WX && WX.cloud != null ? Math.max(0, (WX.cloud -
   document.body.style.background = OVERCAST > 0 ? `linear-gradient(${mix('#6fa8d8', '#7f8b94')} 0%, ${mix('#a9cbe6', '#a6afb6')} 45%, ${mix('#d6e6ef', '#c3cacf')} 70%, ${mix('#d6e6ef', '#c3cacf')} 100%)` : '';
   sun.intensity = 0.75 * (1 - 0.55 * OVERCAST); scene.fog.color.lerp(new THREE.Color(0xb4bcc2), OVERCAST);
 }
+// ---------- sky: a dome that travels with the camera; gradient, soft drifting clouds, a glow around the sun ----------
+const sky = (() => {
+  const cover = OVERCAST > 0.95 ? 0.95 : WX && WX.cloud != null ? Math.min(0.9, 0.15 + WX.cloud / 110) : 0.38;   // live cloud cover when known
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { zen: { value: new THREE.Color(0x3d7cc4).lerp(new THREE.Color(0x77838c), OVERCAST) }, hor: { value: scene.fog.color.clone() },
+      sunDir: { value: sun.position.clone().normalize() }, cover: { value: cover }, grey: { value: OVERCAST }, t: { value: 0 } },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 zen, hor, sunDir; uniform float cover, grey, t; varying vec3 vDir;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { s += a * n(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+      void main() {
+        vec3 d = normalize(vDir); float y = max(d.y, 0.0);
+        vec3 col = mix(hor, zen, pow(y, 0.55));
+        float sd = max(dot(d, normalize(sunDir)), 0.0); col += vec3(1.0, 0.85, 0.6) * (pow(sd, 40.0) * 0.35 + pow(sd, 6.0) * 0.12) * (1.0 - grey * 0.8);
+        if (d.y > 0.0) {
+          vec2 uv = d.xz / (d.y + 0.12) * 1.6 + vec2(t * 0.004, t * 0.0015);
+          float c = fbm(uv), m = smoothstep(1.0 - cover - 0.08, 1.0 - cover + 0.22, c) * smoothstep(0.0, 0.18, d.y);
+          vec3 cc = mix(vec3(1.0), vec3(0.62, 0.66, 0.7), clamp((c - 0.55) * 1.6, 0.0, 1.0) * 0.8 + grey * 0.35);
+          col = mix(col, cc, m * 0.92);
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }` });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 16), mat); dome.renderOrder = -1; dome.frustumCulled = false; scene.add(dome);
+  return dt => { dome.position.copy(camera.position); mat.uniforms.t.value += dt; mat.uniforms.hor.value.copy(scene.fog.color); };
+})();
 const weatherFX = (() => {
   const parts = [];
   if (RAIN > 0) {          // streaks in a box that travels with the camera, slanting with the wind
@@ -1808,7 +1847,7 @@ const weatherFX = (() => {
       mesh.instanceMatrix.needsUpdate = true;
     });
   }
-  return { tick: dt => parts.forEach(f => f(dt)), rain: RAIN, leaves: parts.length - (RAIN > 0 ? 1 : 0) };
+  return { tick: dt => { sky(dt); parts.forEach(f => f(dt)); }, rain: RAIN, leaves: parts.length - (RAIN > 0 ? 1 : 0) };
 })();
 
 // course texture (3 px per metre)
@@ -1851,16 +1890,17 @@ const texCanvas = document.createElement('canvas'); texCanvas.width = NX * PX; t
     let [r, gg, b] = col[s]; const n = (rnd() - 0.5);
     if (PH && (s === S_ROUGH || s === S_DITCH)) { const q = photoAt(wx, wz); if (q) { const o = (y * W + x) * 4; d[o] = q[0] * 0.9 + r * 0.1; d[o + 1] = q[1] * 0.9 + gg * 0.1; d[o + 2] = q[2] * 0.9 + b * 0.1; d[o + 3] = 255; continue; } }
     const fc = COV[(y * W + x) * 4] / 255, cut = COV[(y * W + x) * 4 + 1] > 127;
-    if (s === S_FAIR || s === S_TEE) { const along = Math.floor(((wx - hole[0][0]) * -uz + (wz - hole[0][1]) * ux) / 6); const st = (along & 1) ? 1.07 : 0.95; r *= st; gg *= st; b *= st; r += n * 6; gg += n * 8;
+    if (s === S_FAIR || s === S_TEE) { const along = Math.floor(((wx - hole[0][0]) * -uz + (wz - hole[0][1]) * ux) / 8); const st = (along & 1) ? 1.10 : 0.92; r *= st; gg *= st; b *= st; r += n * 6; gg += n * 8;
       if (s === S_FAIR && fc < 0.98) { const k = fc; r = r * k + 80 * (1 - k); gg = gg * k + 124 * (1 - k); b = b * k + 56 * (1 - k); } }
-    else if (s === S_GREEN) { const st = (Math.floor(((wx) * ux + (wz) * uz) / 3) & 1) ? 1.03 : 0.98; r *= st; gg *= st; b *= st; r += n * 3; gg += n * 4; }
+    else if (s === S_GREEN) { const st = (Math.floor(((wx) * ux + (wz) * uz) / 3) & 1) ? 1.05 : 0.96; r *= st; gg *= st; b *= st; r += n * 3; gg += n * 4; }
     else if (s === S_ROUGH && (cut || fc > 0.02)) {     // first cut: a touch lighter and much less speckled; blend into the fairway on edge pixels
       r = 80 + n * 6; gg = 124 + n * 8; b = 56 + n * 4;
-      if (fc > 0.02) { const fs = (Math.floor(((wx - hole[0][0]) * -uz + (wz - hole[0][1]) * ux) / 6) & 1) ? 1.07 : 0.95; r = r * (1 - fc) + 104 * fs * fc; gg = gg * (1 - fc) + 158 * fs * fc; b = b * (1 - fc) + 70 * fs * fc; } }
+      if (fc > 0.02) { const fs = (Math.floor(((wx - hole[0][0]) * -uz + (wz - hole[0][1]) * ux) / 8) & 1) ? 1.10 : 0.92; r = r * (1 - fc) + 104 * fs * fc; gg = gg * (1 - fc) + 158 * fs * fc; b = b * (1 - fc) + 70 * fs * fc; } }
     else if (s === S_ROUGH || s === S_DITCH) { r += n * 22; gg += n * 26; b += n * 12; }
     else if (s === S_BUNKER) { r += n * 14; gg += n * 14; b += n * 12; }
     else if (s === S_WATER) { r += n * 4; gg += n * 6; b += n * 8; }
-    const o = (y * W + x) * 4; d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = 255;
+    // alpha carries the surface for the close-up grass detail (see terrainMesh): 255 grass, 250 green, 245 sand, 235 water
+    const o = (y * W + x) * 4; d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = s === S_GREEN ? 250 : s === S_BUNKER ? 245 : s === S_WATER ? 235 : 255;
   }
   c.putImageData(img, 0, 0);
   // cart paths (OSM)
@@ -1912,7 +1952,22 @@ const tex = new THREE.CanvasTexture(texCanvas); tex.encoding = THREE.sRGBEncodin
   const pos = geo.attributes.position, uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); pos.setY(i, sampleH(x, z)); uv.setXY(i, (x - WX0) / NX, 1 - (z - WZ0) / NZ); }
   geo.computeVertexNormals();
-  terrainObj = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex })); scene.add(terrainObj);
+  const tmat = new THREE.MeshLambertMaterial({ map: tex });
+  // Close up, a tiling pattern of grass blades (two scales, so it never looks like tiles) is multiplied over the painted course,
+  // fading out by about 90 m so the distance stays clean. Strength by surface comes from the texture's alpha (see paintTexture).
+  tmat.onBeforeCompile = sh => {
+    sh.uniforms.detailMap = { value: GRASS_DETAIL };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; varying vec3 vWPos;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      { float a = texelColor.a, k = a > 0.99 ? 1.0 : a > 0.972 ? 0.45 : a > 0.95 ? 0.6 : 0.0;
+        float fade = 1.0 - smoothstep(30.0, 120.0, distance(vWPos, cameraPosition));
+        float g = texture2D(detailMap, vWPos.xz / 1.7).r * 0.6 + texture2D(detailMap, vWPos.xz / 6.3 + 0.37).r * 0.4;
+        diffuseColor.rgb *= mix(1.0, 0.25 + g * 1.5, k * fade);
+        diffuseColor.a = 1.0; }`);
+  };
+  terrainObj = new THREE.Mesh(geo, tmat); scene.add(terrainObj);
   // surrounding ground to the horizon
   const outer = new THREE.Shape([new THREE.Vector2(-2000, -2000), new THREE.Vector2(2000, -2000), new THREE.Vector2(2000, 2000), new THREE.Vector2(-2000, 2000)]);
   const x0 = WX0 + 1, x1 = WX0 + sx * SEG - 1, z0 = WZ0 + 1, z1 = WZ0 + sz * SEG - 1;
