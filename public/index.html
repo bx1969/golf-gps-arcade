@@ -2190,8 +2190,9 @@ ditches.forEach(dt => {
       p.set(t.x + ox + lx * cyk, t.y + cyk, t.z + oz + lz * cyk);
       const L0 = (conifer ? 0.16 : 0.2) + rnd() * 0.08 + (cyk > t.cy ? 0.03 : 0), S0 = conifer ? 0.32 + rnd() * 0.1 : 0.34 + rnd() * 0.12;
       // core (slightly smaller and darker than before: the cards make the outer volume)
-      e.set(rnd() * 6, rnd() * 6, rnd() * 6); q.setFromEuler(e); s.set(w * core, hgt * core, w * core); m.compose(p, q, s);
-      c.setHSL(hue + (rnd() - 0.5) * 0.03, S0, L0); if (core >= 0.9) blobs[Math.floor(rnd() * VARIANTS)].push([m.clone(), c.clone(), ti]);   // detailed clusters are leaf panels only
+      const cs = core >= 0.9 ? 0.72 : core;
+      e.set(rnd() * 6, rnd() * 6, rnd() * 6); q.setFromEuler(e); s.set(w * cs, hgt * cs, w * cs); m.compose(p, q, s);
+      c.setHSL(hue + (rnd() - 0.5) * 0.03, S0, L0 * (core >= 0.9 ? 0.85 : 1)); if (core >= 0.9) blobs[Math.floor(rnd() * VARIANTS)].push([m.clone(), c.clone(), ti]);   // detailed clusters are leaf panels only
       // airy outer foliage
       if (core < 0.9) {    // detailed cluster: several smaller leaf panels scattered through it, so the surface breaks up into leaves
         const n = w > 2.2 ? 8 : 7, cx0 = p.x, cy0 = p.y, cz0 = p.z;
@@ -2201,9 +2202,14 @@ ditches.forEach(dt => {
           e.set((rnd() - 0.5) * 1.2, rnd() * Math.PI, (rnd() - 0.5) * 1.2); q.setFromEuler(e); const k0 = 0.42 + rnd() * 0.14; s.set(w * k0, w * k0 * 0.9, w * k0); m.compose(p, q, s);
           c.setHSL(hue + (rnd() - 0.5) * 0.05, S0, L0 * (0.9 + rnd() * 0.25) + (p.y > cy0 ? 0.02 : 0)); (conifer ? needleCards : leafCards).push([m.clone(), c.clone(), ti]);
         }
-      } else {
-        e.set((rnd() - 0.5) * 0.5, rnd() * Math.PI, (rnd() - 0.5) * 0.5); q.setFromEuler(e); s.set(w * 1.14, hgt * 1.18, w * 1.14); m.compose(p, q, s);
-        c.setHSL(hue + (rnd() - 0.5) * 0.04, S0, L0 * 0.95); (conifer ? needleCards : leafCards).push([m.clone(), c.clone(), ti]);
+      } else {             // simpler trees: three leaf panels around a shrunken core instead of one big panel through it (no "cabbage" seams)
+        const cx0 = p.x, cy0 = p.y, cz0 = p.z;
+        for (let k = 0; k < 3; k++) {
+          const a = k * 2.1 + rnd() * 1.2, rr = w * (0.18 + rnd() * 0.2);
+          p.set(cx0 + Math.cos(a) * rr, cy0 + (rnd() - 0.3) * hgt * 0.4, cz0 + Math.sin(a) * rr);
+          e.set((rnd() - 0.5) * 0.9, rnd() * Math.PI, (rnd() - 0.5) * 0.9); q.setFromEuler(e); const k0 = 0.7 + rnd() * 0.14; s.set(w * k0, hgt * k0 * 1.05, w * k0); m.compose(p, q, s);
+          c.setHSL(hue + (rnd() - 0.5) * 0.05, S0, L0 * (0.9 + rnd() * 0.2)); (conifer ? needleCards : leafCards).push([m.clone(), c.clone(), ti]);
+        }
       }
     });
     if (sp === 'pine' && !detail) { // a few bare branch stubs under the crown
