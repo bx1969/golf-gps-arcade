@@ -1758,8 +1758,17 @@ renderer.outputEncoding = THREE.sRGBEncoding;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xd6e6ef, 180, 650);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 3000);
-scene.add(new THREE.HemisphereLight(0xdde9ff, 0x3d5a2c, 0.85));
-const sun = new THREE.DirectionalLight(0xfff2dc, 0.75); sun.position.set(-120, 200, 80); scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xdde9ff, 0x3d5a2c, 0.65));   // with a stronger sun: same overall brightness, shadows that read
+const sun = new THREE.DirectionalLight(0xfff2dc, 1.0); sun.position.set(-120, 200, 80); scene.add(sun);
+// real shadows for the golfer, the ball and the flag, in a ~44 m square around the ball (trees keep their painted shadows:
+// thousands of trees drawn a second time every frame would be too much for phones)
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const SUN_DIR = sun.position.clone().normalize();
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 20, far: 320 }); sun.shadow.camera.updateProjectionMatrix();
+scene.add(sun.target);
+let SHADOW_AT = null;                        // where the shadow square is this frame (the golfer's soft blob eases off inside it)
+function shadowFollow(p) { SHADOW_AT = p; sun.target.position.copy(p); sun.position.copy(p).addScaledVector(SUN_DIR, 160); }
 // ---------- weather you can see: rain from the live reading, leaves blowing on the wind ----------
 const WET_CODE = WX ? ((WX.code >= 51 && WX.code <= 67) || (WX.code >= 80 && WX.code <= 82) || WX.code >= 95) : false;
 const RAIN = WX && ((+WX.rain_mmh || 0) > 0.05 || WET_CODE) ? Math.min(1, 0.25 + Math.max(+WX.rain_mmh || 0, WET_CODE ? 0.3 : 0) / 6) : 0;   // 0 dry .. 1 downpour
@@ -1767,7 +1776,7 @@ const OVERCAST = RAIN > 0 ? 1 : WX && WX.cloud != null ? Math.max(0, (WX.cloud -
 { // grey the sky, dim the sun, thicken the haze
   const mix = (a, b) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), OVERCAST).getHexString();
   document.body.style.background = OVERCAST > 0 ? `linear-gradient(${mix('#6fa8d8', '#7f8b94')} 0%, ${mix('#a9cbe6', '#a6afb6')} 45%, ${mix('#d6e6ef', '#c3cacf')} 70%, ${mix('#d6e6ef', '#c3cacf')} 100%)` : '';
-  sun.intensity = 0.75 * (1 - 0.55 * OVERCAST); scene.fog.color.lerp(new THREE.Color(0xb4bcc2), OVERCAST);
+  sun.intensity = 1.0 * (1 - 0.6 * OVERCAST); scene.fog.color.lerp(new THREE.Color(0xb4bcc2), OVERCAST);
 }
 // ---------- sky: a dome that travels with the camera; gradient, soft drifting clouds, a glow around the sun ----------
 const sky = (() => {
@@ -1967,7 +1976,7 @@ const tex = new THREE.CanvasTexture(texCanvas); tex.encoding = THREE.sRGBEncodin
         diffuseColor.rgb *= mix(1.0, 0.25 + g * 1.5, k * fade);
         diffuseColor.a = 1.0; }`);
   };
-  terrainObj = new THREE.Mesh(geo, tmat); scene.add(terrainObj);
+  terrainObj = new THREE.Mesh(geo, tmat); terrainObj.receiveShadow = true; scene.add(terrainObj);
   // surrounding ground to the horizon
   const outer = new THREE.Shape([new THREE.Vector2(-2000, -2000), new THREE.Vector2(2000, -2000), new THREE.Vector2(2000, 2000), new THREE.Vector2(-2000, 2000)]);
   const x0 = WX0 + 1, x1 = WX0 + sx * SEG - 1, z0 = WZ0 + 1, z1 = WZ0 + sz * SEG - 1;
@@ -2197,7 +2206,7 @@ const flagCloth = (function () {
   const geo = new THREE.PlaneGeometry(FW, FH, SX, SY), pos = geo.attributes.position, uv = geo.attributes.uv;
   const front = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texF, side: THREE.FrontSide })), back = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texB, side: THREE.BackSide }));
   flag.add(front, back);
-  flag.position.copy(PIN); scene.add(flag); placeCup();
+  flag.traverse(o => { if (o.isMesh) o.castShadow = true; }); flag.position.copy(PIN); scene.add(flag); placeCup();
   let sm = 0, dirS = null;            // smoothed wind strength and direction, so the flag eases into changes
   function tick(t, dt) {
     // wind now: the live speed, breathing up toward the gust speed in irregular puffs
@@ -2231,7 +2240,7 @@ const flagCloth = (function () {
 })();
 // ball, trail, aim line
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333, transparent: true, opacity: 1 })); ballMesh.renderOrder = 10;   // transparent so it sorts after (on top of) the slope arrows
-scene.add(ballMesh);
+ballMesh.castShadow = true; scene.add(ballMesh);
 const trailGeo = new THREE.BufferGeometry(); const trailPos = new Float32Array(3 * 2000); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3)); trailGeo.setDrawRange(0, 0);
 const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 })); trail.frustumCulled = false; scene.add(trail);
 const aimGeo = new THREE.BufferGeometry(); const aimPos = new Float32Array(3 * 160); aimGeo.setAttribute('position', new THREE.BufferAttribute(aimPos, 3));
@@ -2854,10 +2863,10 @@ const golfer = (function () {
   const shadowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 1, 32, 32, 32);
     gr.addColorStop(0, 'rgba(0,0,0,0.42)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const shadowGeo = new THREE.PlaneGeometry(1, 1), shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, depthTest: false }));
-  shadow.rotation.x = -Math.PI / 2; grp.add(shadow);
+  shadow.rotation.x = -Math.PI / 2; grp.add(shadow); shadow.castShadow = false;
   const kneeL = ball(shinM, 0.065 * GB), kneeR = ball(shinM, 0.065 * GB), shL = ball(shirt, 0.062 * GB), shR = ball(shirt, 0.062 * GB), elL = ball(forearm, 0.045 * GB), elR = ball(forearm, 0.045 * GB);
   const footL = new THREE.Mesh(shoeGeo, shoe), footR = new THREE.Mesh(shoeGeo, shoe); grp.add(footL, footR);
-  grp.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; o.renderOrder = 9; } });
+  grp.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.renderOrder = 9; } });
   shadow.renderOrder = 2; if (longSleeves) sleeveL.visible = sleeveR.visible = false;
   [skin, shirt, pants, shoe, cap, steel, dark, glove, beltMat, hairMat].forEach(m => { m.transparent = true; m.opacity = 1; });   // sorts after the green's arrows/contours, so they draw underneath
   const Y = V(0, 1, 0);
@@ -3065,6 +3074,7 @@ const golfer = (function () {
     } else if (state.mode === 'rest') { G.phase = 0; G.place(); }   // address while the meter runs
     G.power = meter.phase ? Math.max(0.05, (meter.pos - M_BOT) / (M_TOP - M_BOT)) : G.power;
     grp.visible = !state.done || G.anim;
+    shadow.material.opacity = SHADOW_AT && grp.position.distanceTo(SHADOW_AT) < 16 ? 0.45 : 1;
     if (grp.visible) render(G.anim ? G.swingPose(G.phase, G.anim) : G.pose(G.phase, state.club, G.power));
   };
   // stand at the ball before swinging: a ball dropped / replayed in practice moves before the last swing's finish has ended
@@ -3222,7 +3232,7 @@ function frame(t) {
   golfer.tick(dt);
   if (MODE === 'gps') gpsLabelsTick();
   flagMarkTick(dt);
-  updateCamera(dt); if (window.__camOverride) window.__camOverride(camera, golfer); weatherFX.tick(dt); updateOccluders(); renderer.render(scene, camera); drawMap();
+  updateCamera(dt); if (window.__camOverride) window.__camOverride(camera, golfer); weatherFX.tick(dt); shadowFollow(ballMesh.position); updateOccluders(); renderer.render(scene, camera); drawMap();
   if (state.mode === 'flight' || state.mode === 'roll') updateUIThrottled(t);
   requestAnimationFrame(frame);
 }
