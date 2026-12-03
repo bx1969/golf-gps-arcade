@@ -2707,6 +2707,45 @@ const golfer = (function () {
   }
   const club_ok = c => c !== PUTTER;
   G.pose = (p, club, power) => (G.rec && G.rec.ready && club_ok(club) ? G.rec.pose(p, club, power, proceduralPose) : proceduralPose(p, club, power));
+  // Partial swings: below full power the club only goes part of the way back. A 30% swing stops 30% of the way to the top,
+  // measured along the path the hands travel (so it works the same for the built-in golfer and for a recorded "My swing"),
+  // starts down from there, and finishes short. Full power and overswing play the whole swing exactly as before; putts already scale.
+  const PATH_N = 24;
+  const handPath = (club, power, a, b) => {            // cumulative hand travel from phase a to b, 0..1
+    let prev = null; const cum = [0];
+    for (let i = 0; i <= PATH_N; i++) { const h = G.pose(a + (b - a) * i / PATH_N, club, power).hands.clone(); if (prev) cum.push(cum[i - 1] + h.distanceTo(prev)); prev = h; }
+    const L = cum[PATH_N] || 1; return cum.map(c => c / L);
+  };
+  const phaseAtFrac = (cum, a, b, f) => {
+    for (let i = 1; i <= PATH_N; i++) if (cum[i] >= f) { const t = (f - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]); return a + (b - a) * (i - 1 + t) / PATH_N; }
+    return b;
+  };
+  G.partial = (club, power) => {
+    const k = Math.max(0.05, Math.min(1, power));
+    if (club === PUTTER || k >= 0.995) return null;
+    return { k, pTop: phaseAtFrac(handPath(club, power, 0, 1), 0, 1, k),        // where the hands are k of the way back
+      pDown: phaseAtFrac(handPath(club, power, 1, 2), 1, 2, 1 - k),           // the same distance from impact on the way down
+      fin: Math.min(1, 0.15 + k) };                                            // a short swing has a short finish
+  };
+  const lerpPose = (A, B, w) => {
+    if (w <= 0) return A; if (w >= 1) return B;
+    const o = Object.assign({}, B);
+    for (const key in B) if (A[key] && B[key] && B[key].isVector3) o[key] = A[key].clone().lerp(B[key], w);
+    o.clubDir = o.clubDir.normalize();
+    o.e1 = o.e1.addScaledVector(o.clubDir, -o.e1.dot(o.clubDir)).normalize();
+    o.club = o.hands.clone().addScaledVector(o.clubDir, A.club.distanceTo(A.hands) * (1 - w) + B.club.distanceTo(B.hands) * w);
+    return o;
+  };
+  G.swingPose = (p, a) => {
+    const P = a.part, club = a.club, power = a.power;
+    if (!P) return G.pose(p, club, power);
+    if (p <= 1) return G.pose(p * P.pTop, club, power);                       // back only as far as the power
+    if (p <= 2) {                                                              // down from that short top, blending into the real downswing
+      const t = p - 1, e = t * t * (3 - 2 * t), down = G.pose(P.pDown + (2 - P.pDown) * e, club, power);
+      const w = Math.min(1, t / 0.4); return lerpPose(G.pose(P.pTop, club, power), down, w * w * (3 - 2 * w));
+    }
+    return G.pose(2 + Math.min(1, p - 2) * P.fin, club, power);
+  };
   G.place = () => {          // stand at the ball, facing it, target to the golfer's left
     const useRec = G.rec && club_ok(state.club), f = aimVec(), club = state.club, bl = useRec ? G.rec.ballLocal(club, proceduralPose) : ballLocal(club), a = Math.atan2(-f.z, f.x);
     const mz = useRec && G.rec.lefty ? -1 : 1;
@@ -2723,7 +2762,9 @@ const golfer = (function () {
     if (G.anim) {            // downswing / follow-through after release
       // the whole swing plays after the meter is done: backswing, transition, downswing (ball leaves at impact), follow-through
       G.anim.t += dt; const a = G.anim, putt = a.club === PUTTER, rec = G.rec && !putt;
-      const tBack = putt ? 0.32 + 0.25 * Math.min(1, a.power) : rec ? G.rec.tBack : 0.62 + 0.18 * Math.min(1, a.power), tDown = putt ? 0.38 : rec ? G.rec.tDown : 0.24, tFol = putt ? 0.5 : rec ? G.rec.tFol : 0.75;
+      let tBack = putt ? 0.32 + 0.25 * Math.min(1, a.power) : rec ? G.rec.tBack : 0.62 + 0.18 * Math.min(1, a.power), tDown = putt ? 0.38 : rec ? G.rec.tDown : 0.24, tFol = putt ? 0.5 : rec ? G.rec.tFol : 0.75;
+      if (a.part === undefined) a.part = G.partial(a.club, a.power);
+      if (a.part) { tBack *= 0.5 + 0.5 * a.part.pTop; tDown *= 0.75 + 0.25 * a.part.k; tFol *= 0.5 + 0.5 * a.part.fin; }   // a shorter swing takes less time
       if (a.t < tBack) G.phase = a.t / tBack;
       else if (a.t < tBack + tDown) G.phase = 1 + (a.t - tBack) / tDown;
       else { if (a.fire) { const f = a.fire; a.fire = null; f(); } G.phase = Math.min(3, 2 + (a.t - tBack - tDown) / tFol); }
@@ -2731,7 +2772,7 @@ const golfer = (function () {
     } else if (state.mode === 'rest') { G.phase = 0; G.place(); }   // address while the meter runs
     G.power = meter.phase ? Math.max(0.05, (meter.pos - M_BOT) / (M_TOP - M_BOT)) : G.power;
     grp.visible = !state.done || G.anim;
-    if (grp.visible) render(G.pose(G.phase, G.anim ? G.anim.club : state.club, G.anim ? G.anim.power : G.power));
+    if (grp.visible) render(G.anim ? G.swingPose(G.phase, G.anim) : G.pose(G.phase, state.club, G.power));
   };
   // stand at the ball before swinging: a ball dropped / replayed in practice moves before the last swing's finish has ended
   G.release = (power, fire) => { G.anim = null; G.place(); G.anim = { t: 0, club: state.club, power, fire }; G.pending = true; };
