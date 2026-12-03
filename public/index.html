@@ -2614,12 +2614,12 @@ function swing(power, acc) {
     state.vel.copy(fwd).multiplyScalar(speed * Math.cos(a)); state.vel.y = speed * Math.sin(a);
     const curveClub = 1 - state.club * 0.045;                 // woods curve the most, wedges least
     const overCurve = over > 0 ? (Math.random() - 0.5) * over * 0.2 : 0;
-    state.cl = CL; state.curve = (-acc * 1.92 + overCurve) * curveClub; state.mode = 'flight';
+    state.cl = CL; state.curve = (-acc * 1.92 + overCurve) * curveClub * SPIN_K; state.mode = 'flight';   // sidespin: hook / slice
     // backspin: depends on loft, lie (grass between face and ball kills spin) and how full the swing is
     const lieSpin = RL ? RL.spin : s === S_ROUGH ? 0.12 : s === S_BUNKER ? 0.6 : s === S_FRINGE ? 0.85 : 1.0;
     // m/s² of spin braking after landing; wedges (PW and up) have enough to pull the ball back
     const loftSpin = [0.3, 0.4, 0.6, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 1.99, 2.38, 2.68, 2.87][state.club] || 0;   // wedges -15%, then another -10%
-    state.spinA = loftSpin * lieSpin * (0.55 + 0.45 * power);
+    state.spinA = loftSpin * lieSpin * (0.55 + 0.45 * power) * SPIN_K;
     state.spinBack = state.club >= 9 && s !== S_ROUGH;
     state.spinDir = fwd.clone(); state.spinT = 0; state.landed = false; state.lieAtShot = s;
     state.bites = true;
@@ -2635,11 +2635,14 @@ const UP = new THREE.Vector3(0, 1, 0);
 function normalAt(x, z) { const e = 0.6; const hx = (sampleH(x + e, z) - sampleH(x - e, z)) / (2 * e), hz = (sampleH(x, z + e) - sampleH(x, z - e)) / (2 * e); return new THREE.Vector3(-hx, 1, -hz).normalize(); }
 function gradAt(x, z) { const e = 0.5; return [(sampleH(x + e, z) - sampleH(x - e, z)) / (2 * e), (sampleH(x, z + e) - sampleH(x, z - e)) / (2 * e)]; }
 
+// ball feel: how much the spin acts (hook / slice curve, and the backspin that checks and pulls back after landing) and how much the
+// wind pushes the ball in the air, as fractions of the full physics
+const SPIN_K = 0.85, WIND_K = 0.95;
 function step(dt) {
   const b = state.ball, v = state.vel;
   if (state.mode === 'flight') {
     state.t += dt;
-    const rel = v.clone().sub(WIND); const sp = rel.length();
+    const rel = v.clone().addScaledVector(WIND, -WIND_K); const sp = rel.length();
     const right = new THREE.Vector3().crossVectors(rel, UP).normalize();
     const lift = new THREE.Vector3().crossVectors(right, rel).multiplyScalar(kL0 * state.cl * Math.exp(-state.t / 6) * sp);
     const acc = rel.clone().multiplyScalar(-kD * sp).add(lift).add(right.multiplyScalar(state.curve * kL0 * sp * sp * 0.6));
