@@ -2714,6 +2714,8 @@ const golfer = (function () {
     return (setupCache[club] = { putt, tilt, stance, knee, pel, spineDir, neck, head, hands, ball, Le });
   }
   // ---- procedural swing in the golfer's frame: x = toward target (golfer's left), y = up, z = toward the ball ----
+  // how far the hands' circle tilts from the arms' (upright) line toward the shaft plane, and how far its centre sits out toward the ball
+  const PLANE_K = 0.7, PLANE_CZ = 0.35;
   function proceduralPose(p, club, power) {
     const S = setup(club), putt = S.putt, s = {};
     let th, hinge, shY, hipY, shift, tilt, heel;
@@ -2737,11 +2739,22 @@ const golfer = (function () {
     s.pel = pel; s.neck = neck; s.shL = neck.clone().add(shAx); s.shR = neck.clone().sub(shAx);
     const head0 = S.head.clone();
     s.head = p > 2 && !putt ? head0.clone().lerp(neck.clone().add(V(0.06, 0.24, -0.02)), smooth((p - 2) * 1.6)) : head0;
-    // hands circle the swing plane around a point between the shoulders; the club turns with them plus the wrist hinge
-    const C = V(0, S.neck.y - 0.08, S.neck.z), a0 = S.hands.clone().sub(C), e1 = V(1, 0, 0), n = a0.clone().cross(e1).normalize();
+    // The club swings on the shaft plane: the plane through the target line and the shaft at address (ball up through the hands).
+    // The hands circle a point between the shoulders on a plane tilted most of the way from the arms' line toward that shaft plane,
+    // so at the top they sit behind the trail shoulder rather than above the head, and the shaft keeps pointing at the target line.
+    const C = V(0, S.neck.y - 0.08, S.neck.z + PLANE_CZ), a0 = S.hands.clone().sub(C), e1 = V(1, 0, 0), cdir0 = S.ball.clone().sub(S.hands).normalize();
+    const w = a0.clone().normalize().lerp(cdir0, PLANE_K).normalize(), n = w.clone().cross(e1).normalize(), nShaft = cdir0.clone().cross(e1).normalize();
     s.hands = C.clone().add(a0.clone().applyAxisAngle(n, th));
-    const cdir0 = S.ball.clone().sub(S.hands).normalize();
-    s.clubDir = cdir0.applyAxisAngle(n, th + hinge); s.club = s.hands.clone().addScaledVector(s.clubDir, S.Le);
+    s.clubDir = cdir0.clone().applyAxisAngle(nShaft, th + hinge);
+    { // seen from behind (down the line), aim the shaft's line through the ball's line, as a golfer on plane does
+      const d = s.clubDir, L2 = Math.hypot(d.y, d.z), bz = S.ball.z - s.hands.z, by = S.ball.y - s.hands.y;
+      if (L2 > 0.15) {
+        let a = Math.atan2(by, bz) - Math.atan2(d.y, d.z); a = ((a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+        if (Math.abs(a) > Math.PI / 2) a = a > 0 ? a - Math.PI : a + Math.PI;            // either end of the shaft may point at it
+        s.clubDir = d.applyAxisAngle(e1, -a * Math.min(1, (L2 - 0.15) / 0.35)).normalize(); // eased in where the shaft is nearly end-on to the view
+      }
+    }
+    s.club = s.hands.clone().addScaledVector(s.clubDir, S.Le);
     s.e1 = e1; s.e2 = a0.clone().normalize().negate();
     return s;
   }
