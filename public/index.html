@@ -318,6 +318,23 @@
   #pinDlg .pinAct { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
   @media (max-width: 520px) { #pinDlg .inner { padding: 16px 12px; } #pinDlg .pinTbl input, #pinDlg .pinTbl select { font-size: 14px; padding: 5px 4px; } }
   #bagBox input[type=number]:disabled { opacity: 0.35; } #bagBox .bagTop { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13.5px; color: #cfe0d2; flex-wrap: wrap; }
+  /* My Courses: header with the Cards / List switch, list rows, the continue-round banner, the Ready to play list */
+  .myHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  #home .viewSeg button { font-size: 16px; padding: 6px 16px; }
+  #home .cards.list { display: flex; flex-direction: column; gap: 10px; }
+  .crow { display: flex; align-items: center; gap: 14px; background: rgba(255,255,255,0.035); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .crow .th { width: 92px; height: 58px; flex: none; border-radius: 8px; background: #1b3a28 center / cover no-repeat; }
+  .crow .ci { flex: 1; min-width: 0; } .crow .cn { font-size: 18px; font-weight: 700; color: #f3f1e4; line-height: 1.2; } .crow .cm { font-size: 14px; color: #cdd8c8; margin-top: 2px; }
+  .crow .btnP { flex: none; font-size: 17px; padding: 10px 20px; }
+  .lastP { font-size: 14px; color: var(--lime); margin-top: 2px; }
+  #resumeBox:empty { display: none; }
+  .resume { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 16px 0 4px; padding: 14px 18px; border-radius: 14px; background: rgba(200,245,49,0.1); border: 1.5px solid rgba(200,245,49,0.55); }
+  .resume .rt { flex: 1; min-width: 220px; } .resume .rh { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--lime); font-weight: 700; }
+  .resume .rc { font-size: 19px; font-weight: 700; color: #f3f1e4; margin-top: 2px; } .resume .rs { font-size: 15px; color: #dfe7da; }
+  .resume .btnP { font-size: 18px; padding: 11px 22px; } .resume .btnS.warnB { border-color: rgba(255,160,120,0.6); color: #ffd1bd; }
+  #home .empty.big { font-size: 16px; padding: 18px 4px; line-height: 1.5; } #home .empty.big .btnP { margin-top: 10px; }
+  #readyList h2 { margin-top: 22px; }
+  @media (max-width: 560px) { .crow .th { width: 64px; height: 46px; } .crow .cn { font-size: 16px; } .crow .btnP { font-size: 15px; padding: 9px 14px; } #home .viewSeg button { font-size: 14px; padding: 5px 12px; } }
 </style>
 </head>
 <body>
@@ -329,11 +346,13 @@
     </div>
     <p class="heroSub">Practice your real course before tee time. Get GPS yardages during your round.</p>
   </header>
-  <nav class="tabs" role="tablist"><button role="tab" data-tab="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Find a Course</button><button role="tab" data-tab="courses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2.5v19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8 3l11 4.5L8 12Z" fill="currentColor"/><path d="M4 21.5h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Courses</button><button role="tab" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l2 .3.5 2.6 1.6.9 2.5-1 1.4 1.4-1 2.5.9 1.6 2.6.5.3 2-.3 2-2.6.5-.9 1.6 1 2.5-1.4 1.4-2.5-1-1.6.9-.5 2.6-2 .3-2-.3-.5-2.6-1.6-.9-2.5 1-1.4-1.4 1-2.5-.9-1.6-2.6-.5L1.8 12l.3-2 2.6-.5.9-1.6-1-2.5 1.4-1.4 2.5 1 1.6-.9.5-2.6Z" fill="currentColor"/><circle class="hole" cx="12" cy="12" r="3.6" fill="var(--bg)"/></svg>My Settings</button></nav>
+  <nav class="tabs" role="tablist"><button role="tab" data-tab="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Find a Course</button><button role="tab" data-tab="courses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2.5v19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8 3l11 4.5L8 12Z" fill="currentColor"/><path d="M4 21.5h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>My Courses</button><button role="tab" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l2 .3.5 2.6 1.6.9 2.5-1 1.4 1.4-1 2.5.9 1.6 2.6.5.3 2-.3 2-2.6.5-.9 1.6 1 2.5-1.4 1.4-2.5-1-1.6.9-.5 2.6-2 .3-2-.3-.5-2.6-1.6-.9-2.5 1-1.4-1.4 1-2.5-.9-1.6-2.6-.5L1.8 12l.3-2 2.6-.5.9-1.6-1-2.5 1.4-1.4 2.5 1 1.6-.9.5-2.6Z" fill="currentColor"/><circle class="hole" cx="12" cy="12" r="3.6" fill="var(--bg)"/></svg>My Settings</button></nav>
+  <div id="resumeBox"></div>
   <section class="tabPanel" data-panel="find" role="tabpanel">
   <h2 class="big">Find a Course</h2>
   <input id="findBox" type="search" placeholder="Course name, town or state — e.g. Memorial Park, Katy, Scottsdale AZ" autocomplete="off">
   <div id="findRes"></div>
+  <div id="readyList"></div>
   <p class="hint">Map detail shows how much of the course is drawn on OpenStreetMap. <b>Great</b> courses build best; <b>Outline only</b> means the greens and tees aren’t mapped yet, so the holes would have to be guessed.</p>
   <h2>Not listed? Request it by name</h2>
   <form class="reqForm" id="reqForm" autocomplete="off">
@@ -346,12 +365,12 @@
     <div class="act"><button class="btnP" id="rqSend" type="submit">Request course</button><div id="reqMsg"></div></div>
   </form>
   <p class="hint">Each course is built from OpenStreetMap, USGS lidar and aerial photos — about 20 minutes for 18 holes. Courses with good map detail (greens, tees, fairways drawn in) come out best; if the map is too thin the request is marked “Not enough map data”.</p>
-  </section>
-  <section class="tabPanel" data-panel="courses" role="tabpanel">
-  <h2 class="big">Courses</h2>
-  <div class="cards" id="courseCards"></div>
   <h2>Requested courses</h2>
   <div id="reqList"><div class="empty">Loading…</div></div>
+  </section>
+  <section class="tabPanel" data-panel="courses" role="tabpanel">
+  <div class="myHead"><h2 class="big">My Courses</h2><div class="seg viewSeg" role="group" aria-label="View"><button data-v="cards">Cards</button><button data-v="list">List</button></div></div>
+  <div class="cards" id="courseCards"></div>
   </section>
   <section class="tabPanel" data-panel="settings" role="tabpanel">
   <div class="card pane" id="bagBox"></div>
@@ -385,7 +404,7 @@
   <button id="btnFly" title="Fly from the ball to the green and circle it">✈ Fly over</button>
   <button id="btnSlow" title="Play the golfer's swing in slow motion (¼ speed)">🐢 Slow-mo</button>
   <button id="btnPhoto" title="Real aerial photo on the ground">🛰 Photo</button>
-  <button id="btnHome" title="All courses">⌂ Courses</button>
+  <button id="btnHome" title="Leave this round (you can pick it up again from the home screen)">⏏ Exit</button>
   <button id="btnReset" title="Start the hole over">Restart</button>
   <button id="btnReport" title="Report something wrong with this hole">⚑ Report</button>
 </div>
@@ -1160,6 +1179,44 @@ const TEE_NAMES = { back: 'Back', middle: 'Middle', forward: 'Forward', short: '
 const MODES = { play: 'Play', practice: 'Practice', gps: 'GPS' };
 let MODE = (() => { try { const m = localStorage.getItem('mode'); return MODES[m] ? m : 'play'; } catch (e) { return 'play'; } })();
 function setMode(m) { MODE = m; try { localStorage.setItem('mode', m); } catch (e) {} }
+// ---------- My Courses (courses you've played, newest first) and the Arcade round you left part-way ----------
+// MYC[courseId] = ISO time last played. Kept on this device and in your account, like the bag.
+const MYC = (() => {
+  let m = {}; try { m = JSON.parse(localStorage.getItem('myCourses') || 'null') || {}; } catch (e) {}
+  let fresh = true; try { fresh = !localStorage.getItem('myCourses'); } catch (e) {}
+  if (fresh) {        // first run of this version: courses you'd already scored a hole on count as played
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), r = /^(.+)-\d+-best-(\d{4}-\d{2}-\d{2})$/.exec(k || '');
+      if (r && COURSES.some(c => c.id === r[1]) && (!m[r[1]] || m[r[1]] < r[2])) m[r[1]] = r[2] + 'T12:00:00'; } } catch (e) {}
+  }
+  return m;
+})();
+async function userDoc(name) { const db = await dbReady, user = await userReady; if (!db || !user) return null; const uid = await user.id(); return uid ? db.doc('data/users/' + uid + '/' + name) : null; }
+function saveMyCourses() { try { localStorage.setItem('myCourses', JSON.stringify(MYC)); } catch (e) {} (async () => { try { const d = await userDoc('courses'); if (d) await d.set({ played: MYC }); } catch (e) {} })(); }
+function markPlayed(id) { MYC[id] = new Date().toISOString(); saveMyCourses(); }
+// ROUND = { course, tee, hole, stroke, x, z, lie, done, scores, toPar, thru, at } — one saved round at a time
+let ROUND = (() => { try { return JSON.parse(localStorage.getItem('round') || 'null'); } catch (e) { return null; } })();
+let RESUME = null;                                     // the round being picked up: applied when its course and hole load
+function saveRound(r) { ROUND = r; try { r ? localStorage.setItem('round', JSON.stringify(r)) : localStorage.removeItem('round'); } catch (e) {}
+  (async () => { try { const d = await userDoc('round'); if (d) await d.set({ round: r || null }); } catch (e) {} })(); }
+async function loadAccountLists() {                    // another device may have played courses / left a round
+  try {
+    const dc = await userDoc('courses'); if (dc) { const s = await dc.get(); if (s.exists) { const v = (s.data() || {}).played || {}; let ch = false;
+      for (const k in v) if (!MYC[k] || MYC[k] < v[k]) { MYC[k] = v[k]; ch = true; } if (ch) { try { localStorage.setItem('myCourses', JSON.stringify(MYC)); } catch (e) {} window.renderCards && window.renderCards(); } } }
+    const dr = await userDoc('round'); if (dr) { const s = await dr.get(); if (s.exists) { const r = (s.data() || {}).round || null;
+      if (r && (!ROUND || (r.at || '') > (ROUND.at || ''))) { ROUND = r; try { localStorage.setItem('round', JSON.stringify(r)); } catch (e) {} window.renderResume && window.renderResume(); } } }
+  } catch (e) {}
+}
+// where the current Arcade round stands, or null if there isn't one worth keeping
+function snapshotRound() {
+  if (MODE !== 'play' || !COURSE || !CURRENT || !window.__roundNow) return null;
+  const h = window.__roundNow(), scores = Object.assign({}, SCORES);
+  const thru = HOLES.filter(H => scores[H.num]), toPar = thru.reduce((a, H) => a + scores[H.num] - H.par, 0);
+  if (!thru.length && h.stroke <= 1) return null;                       // nothing played yet
+  if (HOLES.every(H => scores[H.num])) return null;                    // round finished
+  return { course: COURSE.id, tee: TEESET, hole: h.hole, stroke: h.stroke, x: +h.x.toFixed(2), z: +h.z.toFixed(2), lie: h.lie, done: h.done, scores, toPar, thru: thru.length, at: new Date().toISOString() };
+}
+function keepRound() { const r = snapshotRound(); if (r) saveRound(r); }
+function onHoleFinished() { if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 let UNITS = (() => { try { return localStorage.getItem('units') === 'm' ? 'm' : 'yd'; } catch (e) { return 'yd'; } })();
 function setUnits(u) { UNITS = u; try { localStorage.setItem('units', u); } catch (e) {} }
 const du = m => Math.round(UNITS === 'm' ? m : m * 1.0936), UL = () => UNITS === 'm' ? 'm' : 'yds', ULs = () => UNITS === 'm' ? 'm' : 'y';
@@ -1241,7 +1298,8 @@ async function loadCourse(id, holeNum) {
   if (!courseCache[c.id]) { const r = await fetch(c.file); courseCache[c.id] = await r.json(); }
   await fetchWeather(c.id);
   if (CURRENT) { CURRENT.dispose(); CURRENT = null; }
-  COURSE = courseCache[c.id]; HOLES = COURSE.holes; SCORES = {};
+  COURSE = courseCache[c.id]; HOLES = COURSE.holes; SCORES = RESUME && RESUME.course === c.id ? Object.assign({}, RESUME.scores) : {};
+  markPlayed(c.id);
   document.getElementById('courseSel').value = c.id;
   const sel = document.getElementById('holeSel'); sel.innerHTML = '';
   HOLES.forEach(H => { const o = document.createElement('option'); o.value = H.num; o.textContent = '#' + H.num; sel.appendChild(o); });
@@ -2282,7 +2340,7 @@ function holed() {
 }
 function finish(pickedUp) {
   state.done = true; const strokes = pickedUp ? state.stroke : state.stroke - 1, diff = strokes - HD.par;
-  if (MODE !== 'practice') { SCORES[HD.num] = strokes; renderScorecard(); }
+  if (MODE !== 'practice') { SCORES[HD.num] = strokes; renderScorecard(); try { onHoleFinished(); } catch (e) {} }
   const names = { '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', '0': 'Par', '1': 'Bogey', '2': 'Double bogey', '3': 'Triple bogey' };
   const nm = strokes === 1 ? 'Hole in one!' : (names[diff] || ('+' + diff));
   const nextH = HOLES.find(H => H.num === HD.num + 1); $('cardNext').style.display = nextH ? 'inline-block' : 'none'; $('cardNext').onclick = () => loadHole(HD.num + 1);
@@ -3035,6 +3093,13 @@ if (MODE === 'practice') {
 }
 window.__golf = { pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
+// for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
+window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
+  return { hole: HD.num, stroke: mid ? Math.max(1, state.stroke - 1) : state.stroke, x: mid ? state.prev.x : state.ball.x, z: mid ? state.prev.z : state.ball.z, lie: mid ? state.prev.lie : state.lie, done: state.done }; };
+if (RESUME && RESUME.course === COURSE.id && RESUME.hole === HD.num && MODE === 'play' && !RESUME.done && RESUME.stroke > 1) {
+  state.stroke = RESUME.stroke; placeBall(RESUME.x, RESUME.z, RESUME.lie); camSnap = true;
+}
+RESUME = null;
 requestAnimationFrame(frame);
 updateHoleHeader(); viewLabel();
 (function weatherLine() {
@@ -3105,9 +3170,36 @@ function lidarLine(c) {
   const span = c.lidar.from && c.lidar.to && c.lidar.from !== c.lidar.to ? fmtYM(c.lidar.from) + ' – ' + fmtYM(c.lidar.to) : fmtYM(c.lidar.to || c.lidar.from);
   return `<div class="lid">Elevation: lidar flown ${esc(span)}</div>` + (c.greenFlags ? `<div class="meta" style="color:#ffd27a">⚠ ${c.greenFlags} green${c.greenFlags > 1 ? 's' : ''} may not match the elevation data</div>` : '');
 }
+let COURSE_VIEW = (() => { try { return localStorage.getItem('courseView') === 'list' ? 'list' : 'cards'; } catch (e) { return 'cards'; } })();
+const fmtPlayed = iso => { const d = new Date(iso); if (isNaN(d)) return ''; const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
+function myCourseList() { return COURSES.filter(c => MYC[c.id]).sort((a, b) => String(MYC[b.id]).localeCompare(String(MYC[a.id]))); }
 function renderCards() {
   const box = document.getElementById('courseCards'); box.innerHTML = '';
-  COURSES.forEach(c => {
+  document.querySelectorAll('.viewSeg button').forEach(b => { b.classList.toggle('on', b.dataset.v === COURSE_VIEW); b.onclick = () => { COURSE_VIEW = b.dataset.v; try { localStorage.setItem('courseView', COURSE_VIEW); } catch (e) {} renderCards(); }; });
+  const mine = myCourseList();
+  box.classList.toggle('list', COURSE_VIEW === 'list');
+  if (!mine.length) {
+    box.classList.add('list');
+    box.innerHTML = '<div class="empty big">Courses you play show up here, most recent first.<br><button class="btnP" id="goFind">Find a course</button></div>';
+    document.getElementById('goFind').onclick = () => window.setHomeTab && window.setHomeTab('find');
+    return;
+  }
+  if (COURSE_VIEW === 'list') {
+    mine.forEach(c => {
+      const d = document.createElement('div'); d.className = 'crow';
+      const yds = c.teeTotals ? (c.teeTotals[TEESET] || c.teeTotals.back) : null, cont = ROUND && ROUND.course === c.id;
+      d.innerHTML = `<div class="th"${c.img ? ` style="background-image:url('img/${c.id}.jpg')"` : ''}></div>
+        <div class="ci"><div class="cn">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div>
+        <div class="cm">${esc(c.loc || '')}${c.loc ? ' · ' : ''}${c.holes} holes · Par ${c.par}${yds ? ' · ' + yds.toLocaleString() + ' yds' : ''}</div>
+        <div class="lastP">Played ${esc(fmtPlayed(MYC[c.id]))}${cont ? ' · round in progress' : ''}</div></div>
+        <button class="btnP">${cont ? 'Continue' : 'Play'}</button>`;
+      d.querySelector('.btnP').onclick = () => cont ? resumeRound() : playFromHome(c.id, 1);
+      box.appendChild(d);
+    });
+    return;
+  }
+  mine.forEach(c => {
     const d = document.createElement('div'); d.className = 'card cc';
     const opts = Array.from({ length: c.holes || 18 }, (_, i) => `<option value="${i + 1}">Hole ${i + 1}</option>`).join('');
     const tees = c.teeTotals ? Object.keys(TEE_NAMES).filter(k => c.teeTotals[k]).map(k => `<option value="${k}"${k === TEESET ? ' selected' : ''}>${TEE_NAMES[k]} tees</option>`).join('') : '';
@@ -3115,7 +3207,7 @@ function renderCards() {
     d.innerHTML = `<div class="img${c.img ? '' : ' none'}"${c.img ? ` style="background-image:url('img/${c.id}.jpg')"` : ''}></div>
       <div class="body"><div class="nm">${esc(c.club || c.label)}</div>${c.course ? `<div class="cs">${esc(c.course)}</div>` : ''}
       <div class="meta">${esc(c.loc || '')}${c.loc ? ' · ' : ''}${c.holes} holes · Par ${c.par}<span class="yd">${yds ? ' · ' + yds.toLocaleString() + ' yds' : ''}</span></div>
-      ${c.blurb ? `<div class="blurb">${esc(c.blurb.replace(/\.?$/, '.'))}</div>` : ''}${lidarLine(c)}
+      <div class="lastP">Played ${esc(fmtPlayed(MYC[c.id]))}</div>${c.blurb ? `<div class="blurb">${esc(c.blurb.replace(/\.?$/, '.'))}</div>` : ''}${lidarLine(c)}
       <div class="pinRow"><span class="ps">📌 ${!pinSheet(c.id) ? 'Daily random flags' : PINS[c.id].type === 'sections'
         ? `<b>Green sections ${esc(sheetSections(PINS[c.id]).join(' · '))}</b> · ${todaySection(c.id) === undefined ? 'today’s section not set' : todaySection(c.id) === null ? 'random flags today' : 'Section ' + esc(todaySection(c.id)) + ' today'}`
         : `<b>${esc(PINS[c.id].name || 'Pin sheet')}</b>${PINS[c.id].date ? ' · ' + esc(fmtPinDate(PINS[c.id].date)) : ''} · ${Object.keys(PINS[c.id].holes).length} flags`}</span>${pinSheet(c.id) && PINS[c.id].type === 'sections' ? '<button class="btnS secBtn">Today’s section</button>' : ''}<button class="btnS pinBtn">${pinSheet(c.id) ? 'Edit pin sheet' : 'Upload pin sheet'}</button></div>
@@ -3132,11 +3224,37 @@ function renderCards() {
 }
 function showHome() {
   if (CURRENT) { CURRENT.dispose(); CURRENT = null; }
+  window.__roundNow = null; renderCards(); renderResume(); renderReady();
   document.getElementById('loading').style.display = 'none';
   document.getElementById('home').classList.add('on');
   try { history.replaceState(null, '', '#courses'); } catch (e) {}
   watchRequests();
 }
+function renderResume() {
+  const box = document.getElementById('resumeBox'); if (!box) return;
+  const r = ROUND, c = r && COURSES.find(x => x.id === r.course);
+  if (!c) { box.innerHTML = ''; return; }
+  const n = c.holes || 18, next = r.done ? r.hole + 1 : r.hole, tp = r.toPar === 0 ? 'E' : (r.toPar > 0 ? '+' : '') + r.toPar;
+  const where = next > n ? 'last hole' : `Hole ${next}` + (!r.done && r.stroke > 1 ? ` · shot ${r.stroke}` : '');
+  box.innerHTML = `<div class="resume"><div class="rt"><div class="rh">Round in progress</div><div class="rc">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div>
+    <div class="rs">${where}${r.thru ? ` · ${tp} thru ${r.thru}` : ''} · ${esc(TEE_NAMES[r.tee] || '')} tees · left ${esc(fmtPlayed(r.at))}</div></div>
+    <button class="btnP" id="rsGo">Continue round</button><button class="btnS" id="rsEnd">End round</button></div>`;
+  document.getElementById('rsGo').onclick = resumeRound;
+  const end = document.getElementById('rsEnd');
+  end.onclick = () => { if (!end.classList.contains('warnB')) { end.classList.add('warnB'); end.textContent = 'Tap again to end it'; setTimeout(() => { if (end.isConnected) { end.classList.remove('warnB'); end.textContent = 'End round'; } }, 4000); return; }
+    saveRound(null); renderResume(); renderCards(); };
+}
+window.renderResume = renderResume;
+function resumeRound() {
+  const r = ROUND; if (!r || !COURSES.some(c => c.id === r.course)) return;
+  const c = COURSES.find(x => x.id === r.course), last = Math.max(...Array.from({ length: c.holes || 18 }, (_, i) => i + 1));
+  setMode('play'); if (r.tee) setTeeSet(r.tee);
+  RESUME = r; playFromHome(r.course, r.done ? Math.min(last, r.hole + 1) : r.hole);
+}
+function exitRound() { try { keepRound(); } catch (e) {} showHome(); }
+// leaving the app mid-round keeps it too
+window.addEventListener('pagehide', () => { try { keepRound(); } catch (e) {} });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') try { keepRound(); } catch (e) {} });
 function playFromHome(id, hole) {
   document.getElementById('home').classList.remove('on');
   loadCourse(id, hole);
@@ -3181,7 +3299,7 @@ document.getElementById('reqForm').addEventListener('submit', async e => {
     if (items.some(it => it.name.toLowerCase() === item.name.toLowerCase() && (it.city || '').toLowerCase() === item.city.toLowerCase())) { msg.textContent = 'You’ve already requested that course.'; }
     else {
       items.push(item); await ref.set({ items: items.slice(-50) });
-      msg.textContent = 'Requested! It’ll show up under Courses once it’s built.';
+      msg.textContent = 'Requested! It’ll show up in Find a Course once it’s built.';
       ['rqName', 'rqCity', 'rqState', 'rqWhich', 'rqNote'].forEach(id => document.getElementById(id).value = '');
     }
   } catch (er) {
@@ -3211,8 +3329,21 @@ async function sendRequest(item, msgEl) {
     return fallback(er && (er.code === 'invalid_argument' || er.code === 'no_user') ? 'This view can’t save requests (view-only access).' : 'Couldn’t save the request (' + ((er && (er.code || er.name)) || 'error') + ').');
   }
 }
+function renderReady() {
+  const box = document.getElementById('readyList'); if (!box) return;
+  if (norm(document.getElementById('findBox').value).trim().length >= 2) { box.innerHTML = ''; return; }
+  box.innerHTML = '<h2>Ready to play</h2><div id="findReady" style="display:flex;flex-direction:column;gap:6px"></div>';
+  const list = document.getElementById('findReady');
+  COURSES.slice().sort((a, b) => (a.club || a.label).localeCompare(b.club || b.label)).forEach(c => {
+    const d = document.createElement('div'); d.className = 'fr';
+    d.innerHTML = `<div class="fi"><div class="fn">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div><div class="ft">${esc(c.loc || '')}${c.loc ? ' · ' : ''}${c.holes} holes · Par ${c.par}${MYC[c.id] ? ' · played ' + esc(fmtPlayed(MYC[c.id])) : ''}</div></div><button class="go">Play</button>`;
+    d.querySelector('button').onclick = () => playFromHome(c.id, 1);
+    list.appendChild(d);
+  });
+}
 function renderFind() {
   const box = document.getElementById('findRes'), q = norm(document.getElementById('findBox').value).trim();
+  renderReady();
   if (q.length < 2) { box.innerHTML = ''; return; }
   if (!TX) { box.innerHTML = '<div class="empty">Loading course list…</div>'; loadTX().then(renderFind); return; }
   const words = q.split(/\s+/).filter(Boolean);
@@ -3240,7 +3371,7 @@ function renderFind() {
 let findT = null;
 document.getElementById('findBox').addEventListener('input', () => { clearTimeout(findT); findT = setTimeout(renderFind, 120); });
 document.getElementById('findBox').addEventListener('focus', loadTX, { once: true });
-document.getElementById('btnHome').addEventListener('click', e => { e.stopPropagation(); showHome(); });
+document.getElementById('btnHome').addEventListener('click', e => { e.stopPropagation(); exitRound(); });
 // slow-mo: the golfer's swing plays at ¼ speed (the ball still flies at normal speed once it's struck); remembered on this device
 (function slowMo() {
   const b = document.getElementById('btnSlow');
@@ -3256,7 +3387,7 @@ window.photoBtn = function () { const b = document.getElementById('btnPhoto'); c
 document.getElementById('btnPhoto').addEventListener('click', e => { e.stopPropagation(); PHOTO_ON = !PHOTO_ON; try { localStorage.setItem('photoGround', PHOTO_ON ? '1' : '0'); } catch (er) {} window.photoBtn(); loadHole(+document.getElementById('holeSel').value); });
 window.addEventListener('hashchange', () => {
   const h = (location.hash || '').slice(1);
-  if (h === 'courses' || h === '') { if (!document.getElementById('home').classList.contains('on')) showHome(); return; }
+  if (h === 'courses' || h === '') { if (!document.getElementById('home').classList.contains('on')) exitRound(); return; }
   const m = /^(.*)-(\d{1,2})$/.exec(h);
   if (m && COURSES.some(c => c.id === m[1]) && !(COURSE && COURSE.id === m[1] && CURRENT && document.getElementById('holeSel').value == m[2])) playFromHome(m[1], +m[2]);
 });
@@ -3412,7 +3543,7 @@ function openPinDlg(c) {
   dlg.classList.add('on'); dlg.scrollTop = 0;
 }
 window.renderCards = renderCards; loadPins();
-window.renderBag = renderBag; renderCards(); renderBag(); loadBagRemote(); loadMySwing(); renderSwingCard(); loadMyLook(); renderLookCard();
+window.renderBag = renderBag; renderCards(); renderResume(); renderReady(); loadAccountLists(); renderBag(); loadBagRemote(); loadMySwing(); renderSwingCard(); loadMyLook(); renderLookCard();
   const hsh = (location.hash || '').slice(1); let cid = COURSES[0].id, hn = 1;
   const m = /^(.*)-(\d{1,2})$/.exec(hsh); if (m && COURSES.some(c => c.id === m[1])) { cid = m[1]; hn = +m[2]; } else if (m && m[1] === 'hole') { hn = +m[2]; }
   else { showHome(); return; }   // no course in the link → start on the home screen
@@ -3431,6 +3562,7 @@ window.renderBag = renderBag; renderCards(); renderBag(); loadBagRemote(); loadM
   }
   tabs.forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
   let start = 'courses'; try { start = localStorage.getItem('homeTab') || 'courses'; } catch (e) {}
+  if (start === 'courses' && !Object.keys(MYC).length) start = 'find';
   setTab(start); window.setHomeTab = setTab;
 })();
 </script>
