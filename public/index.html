@@ -2660,9 +2660,10 @@ function oob() {
 }
 function holed() {
   state.mode = 'holed';
-  // a long putt that drops (20 ft or more) gets a celebration, and the scorecard waits for it
+  // a celebration, and the scorecard waits for it: a putt that drops from 20 ft or more, or any birdie or better
   const longPutt = state.club === PUTTER && state.prev && Math.hypot(state.prev.x - PIN.x, state.prev.z - PIN.z) >= 6.1;
-  state.cele = longPutt && golfer.celebrate && golfer.celebrate();
+  const underPar = state.stroke - 1 < HD.par;
+  state.cele = (longPutt || underPar) && golfer.celebrate && golfer.celebrate();
   state.ball.copy(PIN); state.ball.y -= 0.08; finish(false);
 }
 function finish(pickedUp) {
@@ -3307,17 +3308,18 @@ const golfer = (function () {
       poseSwing(p, club, part); drawClub(club);
     };
     // the long-putt celebration: blends from the putt's finish into the clip's own celebration; the hips stay over the spot
-    M.celebrate = (t, fromPhase, power) => {
-      M.club(PUTTER); M.show(true); const kv = K.victory, tv = kv.fin + t, w = Math.min(1, t / 0.35); M.t = null;
-      hold.position.copy(kv.off);
-      setPose(w >= 1 ? [[A.victory, Math.min(kv.dur, tv), 1]] : [[A.putt, T(kp, fromPhase), 1 - w], [A.victory, tv, w]]);
+    M.celebrate = (t, fromPhase, club) => {
+      // blends out of whichever swing holed it (a putt, a chip-in, a hole in one) and keeps that club in hand
+      M.club(club); M.show(true); const kv = K.victory, tv = kv.fin + t, w0 = Math.min(1, t / (club === PUTTER ? 0.35 : 0.6)), w = w0 * w0 * (3 - 2 * w0); M.t = null;
+      const putt = club === PUTTER, kf = putt ? kp : kd; hold.position.copy(kf.off).lerp(kv.off, w);
+      setPose(w >= 1 ? [[A.victory, Math.min(kv.dur, tv), 1]] : [[putt ? A.putt : A.drive, T(kf, fromPhase), 1 - w], [A.victory, tv, w]]);
       BN.hips.position.x = kv.hips.x; BN.hips.position.z = kv.hips.z; grp.updateMatrixWorld(true); inv.copy(grp.matrixWorld).invert(); grp.getWorldQuaternion(gq).invert();
-      drawClub(PUTTER, false); return tv < kv.dur - 0.1;
+      drawClub(club, false); return tv < kv.dur - 0.1;
     };
     M.mixer = mixer; M.ready = true; hold.visible = false;
     if (useModel()) { M.show(true); if (state.mode === 'rest' && !G.anim) G.place(); }
   }
-  G.celebrate = () => { if (!useModel() || !M.K || !M.K.victory) return false; G.cele = { t: 0, from: G.phase }; return true; };
+  G.celebrate = () => { if (!useModel() || !M.K || !M.K.victory) return false; G.cele = { t: 0, from: G.phase, club: G.anim ? G.anim.club : state.club }; return true; };
   G.tick = (dt) => {
     dt *= (window.__swingSlow || 1) * (window.SLOWMO ? 0.25 : 1);   // slow-mo button (¼ speed); __swingSlow is a test hook
     if (G.debug != null) { G.place(); grp.visible = true; if (useModel()) M.draw(G.debug, state.club, G.debugPart || null, G.debugPower || 0.9); else { if (M.show) M.show(false); render(G.pose(G.debug, state.club, G.debugPower || 0.9)); } return; }
@@ -3335,7 +3337,7 @@ const golfer = (function () {
       if (a.t > tBack + tDown + tFol + 1.6 && state.mode !== 'flight' && state.mode !== 'roll') G.anim = null;
     } else if (state.mode === 'rest') { G.phase = 0; G.place(); }   // address while the meter runs
     G.power = meter.phase ? Math.max(0.05, (meter.pos - M_BOT) / (M_TOP - M_BOT)) : G.power;
-    if (G.cele) { G.cele.t += dt; grp.visible = true; if (!useModel() || !M.celebrate(G.cele.t, Math.min(3, G.cele.from), G.anim ? G.anim.power : 0.5)) G.cele = null; else return; }
+    if (G.cele) { G.cele.t += dt; grp.visible = true; if (!useModel() || !M.celebrate(G.cele.t, Math.min(3, G.cele.from), G.cele.club)) G.cele = null; else return; }
     grp.visible = !state.done || G.anim;
     shadow.material.opacity = SHADOW_AT && grp.position.distanceTo(SHADOW_AT) < 16 ? 0.45 : 1;
     if (grp.visible) {
