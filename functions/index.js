@@ -43,7 +43,7 @@ exports.weatherHourly = onSchedule({ schedule: 'every 60 minutes', region: REGIO
   const q = new URLSearchParams({
     latitude: COURSES.map(c => c.lat).join(','),
     longitude: COURSES.map(c => c.lon).join(','),
-    current: 'temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure',
+    current: 'temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure,precipitation,weather_code,cloud_cover',
     wind_speed_unit: 'mph',
     temperature_unit: 'fahrenheit',
   });
@@ -62,6 +62,9 @@ exports.weatherHourly = onSchedule({ schedule: 'every 60 minutes', region: REGIO
       gust_mph: cur.wind_gusts_10m,
       temp_f: cur.temperature_2m,
       pressure_hpa: cur.surface_pressure,
+      rain_mmh: cur.precipitation,   // mm in the last hour (rain + showers + snow)
+      code: cur.weather_code,        // WMO code: 51-67 drizzle/rain, 80-82 showers, 95-99 thunderstorm
+      cloud: cur.cloud_cover,        // %
       source: 'open-meteo',
     });
   });

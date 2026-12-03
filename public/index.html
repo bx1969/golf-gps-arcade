@@ -1748,6 +1748,68 @@ scene.fog = new THREE.Fog(0xd6e6ef, 180, 650);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 3000);
 scene.add(new THREE.HemisphereLight(0xdde9ff, 0x3d5a2c, 0.85));
 const sun = new THREE.DirectionalLight(0xfff2dc, 0.75); sun.position.set(-120, 200, 80); scene.add(sun);
+// ---------- weather you can see: rain from the live reading, leaves blowing on the wind ----------
+const WET_CODE = WX ? ((WX.code >= 51 && WX.code <= 67) || (WX.code >= 80 && WX.code <= 82) || WX.code >= 95) : false;
+const RAIN = WX && ((+WX.rain_mmh || 0) > 0.05 || WET_CODE) ? Math.min(1, 0.25 + Math.max(+WX.rain_mmh || 0, WET_CODE ? 0.3 : 0) / 6) : 0;   // 0 dry .. 1 downpour
+const OVERCAST = RAIN > 0 ? 1 : WX && WX.cloud != null ? Math.max(0, (WX.cloud - 60) / 40) * 0.6 : 0;
+{ // grey the sky, dim the sun, thicken the haze
+  const mix = (a, b) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), OVERCAST).getHexString();
+  document.body.style.background = OVERCAST > 0 ? `linear-gradient(${mix('#6fa8d8', '#7f8b94')} 0%, ${mix('#a9cbe6', '#a6afb6')} 45%, ${mix('#d6e6ef', '#c3cacf')} 70%, ${mix('#d6e6ef', '#c3cacf')} 100%)` : '';
+  sun.intensity = 0.75 * (1 - 0.55 * OVERCAST); scene.fog.color.lerp(new THREE.Color(0xb4bcc2), OVERCAST);
+}
+const weatherFX = (() => {
+  const parts = [];
+  if (RAIN > 0) {          // streaks in a box that travels with the camera, slanting with the wind
+    const n = Math.round(500 + 2500 * RAIN), BX = 44, BY = 26, rel = new Float32Array(n * 3), pos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) { rel[i * 3] = (Math.random() - 0.5) * BX; rel[i * 3 + 1] = (Math.random() - 0.5) * BY; rel[i * 3 + 2] = (Math.random() - 0.5) * BX; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xc4ced8, transparent: true, opacity: 0.32 + 0.25 * RAIN, depthWrite: false }));
+    lines.frustumCulled = false; scene.add(lines);
+    const fall = 8 + 4 * RAIN, len = 0.5 + 0.7 * RAIN;
+    parts.push(dt => {
+      const c = camera.position, vx = WIND.x * 0.6, vz = WIND.z * 0.6, sp = Math.hypot(vx, fall, vz), tx = vx / sp * len, ty = -fall / sp * len, tz = vz / sp * len;
+      const wrap = (v, B) => v < -B / 2 ? v + B : v > B / 2 ? v - B : v;
+      for (let i = 0; i < n; i++) {
+        const k = i * 3; rel[k] = wrap(rel[k] + vx * dt, BX); rel[k + 1] = wrap(rel[k + 1] - fall * dt, BY); rel[k + 2] = wrap(rel[k + 2] + vz * dt, BX);
+        const o = i * 6, x = c.x + rel[k], y = c.y + rel[k + 1], z = c.z + rel[k + 2];
+        pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; pos[o + 3] = x - tx; pos[o + 4] = y - ty; pos[o + 5] = z - tz;
+      }
+      geo.attributes.position.needsUpdate = true;
+    });
+  }
+  if (Math.max(windSpeed, windGust) * 2.237 >= 8) {   // leaves: more the windier it is; they ride the wind (including gusts) and tumble
+    const n = Math.round(Math.min(220, 45 + (Math.max(windSpeed, windGust) * 2.237 - 8) * 9)), R = 22;
+    const sh = new THREE.Shape(); sh.moveTo(0, -0.13); sh.quadraticCurveTo(0.09, -0.03, 0, 0.13); sh.quadraticCurveTo(-0.09, -0.03, 0, -0.13);
+    const mesh = new THREE.InstancedMesh(new THREE.ShapeGeometry(sh), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), n);
+    mesh.frustumCulled = false; scene.add(mesh);
+    const cols = [0x6b8e23, 0x8a9a3b, 0xb8862b, 0xa0522d, 0xc9a227, 0x7a5c2e], L = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+    const centre = () => { const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = 0; d.setLength(10); return camera.position.clone().add(d); };
+    const spawn = (lf, anywhere) => {
+      const c = centre(), w = WIND.clone(); w.y = 0; const wl = w.length() || 1; w.divideScalar(wl); const side = new THREE.Vector3(-w.z, 0, w.x);
+      const a = anywhere ? (Math.random() - 0.5) * 2 * R : -R, b = (Math.random() - 0.5) * 2 * R;
+      lf.x = c.x + w.x * a + side.x * b; lf.z = c.z + w.z * a + side.z * b;
+    };
+    for (let i = 0; i < n; i++) { const lf = { x: 0, z: 0, h: 0.4 + Math.random() * 6, sf: 0.65 + Math.random() * 0.45, ph: Math.random() * 6.3, spin: 2 + Math.random() * 5, s: 1.3 + Math.random() * 0.9 };
+      spawn(lf, true); L.push(lf); mesh.setColorAt(i, new THREE.Color(cols[i % cols.length]).offsetHSL(0, 0, (Math.random() - 0.5) * 0.08)); }
+    mesh.instanceColor.needsUpdate = true;
+    let time = 0;
+    parts.push(dt => {
+      time += dt; const ws = WIND.length() * 2.237; mesh.visible = ws >= 6 && !state.overview; if (!mesh.visible) return;
+      const c = centre(), w = WIND;
+      for (let i = 0; i < n; i++) {
+        const lf = L[i], fl = Math.sin(time * 2.3 + lf.ph);
+        lf.x += (w.x * lf.sf - w.z * 0.15 * fl) * dt; lf.z += (w.z * lf.sf + w.x * 0.15 * fl) * dt;
+        lf.h = Math.max(0.15, lf.h + Math.sin(time * 1.7 + lf.ph * 2) * 0.9 * dt - 0.12 * dt);
+        if (Math.abs(lf.x - c.x) > R * 1.25 || Math.abs(lf.z - c.z) > R * 1.25 || lf.h <= 0.15) { spawn(lf, false); lf.h = 0.5 + Math.random() * 6; }
+        p.set(lf.x, sampleH(lf.x, lf.z) + lf.h, lf.z);
+        e.set(time * lf.spin + lf.ph, time * lf.spin * 0.7, lf.ph); q.setFromEuler(e); sc.setScalar(lf.s);
+        mesh.setMatrixAt(i, m4.compose(p, q, sc));
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+  }
+  return { tick: dt => parts.forEach(f => f(dt)), rain: RAIN, leaves: parts.length - (RAIN > 0 ? 1 : 0) };
+})();
 
 // course texture (3 px per metre)
 const PX = Math.max(3, Math.min(5, Math.floor(4096 / Math.max(NX, NZ))));   // sharper fairway edges; stays within phone texture limits
@@ -3105,7 +3167,7 @@ function frame(t) {
   golfer.tick(dt);
   if (MODE === 'gps') gpsLabelsTick();
   flagMarkTick(dt);
-  updateCamera(dt); if (window.__camOverride) window.__camOverride(camera, golfer); updateOccluders(); renderer.render(scene, camera); drawMap();
+  updateCamera(dt); if (window.__camOverride) window.__camOverride(camera, golfer); weatherFX.tick(dt); updateOccluders(); renderer.render(scene, camera); drawMap();
   if (state.mode === 'flight' || state.mode === 'roll') updateUIThrottled(t);
   requestAnimationFrame(frame);
 }
@@ -3225,7 +3287,8 @@ updateHoleHeader(); viewLabel();
   const pts = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'], from = pts[Math.round(WX.wind_from / 22.5) % 16];
   const t = new Date(WX.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const carry = Math.round((1.225 / RHO - 1) * 100 * 0.45);   // rough carry change vs standard air
-  el.textContent = `Live: ${Math.round(WX.temp_f)}°F · wind ${Math.round(WX.wind_mph)} mph from ${from}` + (WX.gust_mph > WX.wind_mph + 2 ? `, gusts ${Math.round(WX.gust_mph)}` : '') + (Math.abs(carry) >= 1 ? ` · air ${carry > 0 ? '+' : ''}${carry}% carry` : '') + ` · ${t}`;
+  const wet = RAIN > 0 ? (WX.code >= 95 ? 'thunderstorms' : (+WX.rain_mmh || 0) >= 4 ? 'heavy rain' : (+WX.rain_mmh || 0) >= 1 ? 'rain' : WX.code >= 51 && WX.code <= 57 ? 'drizzle' : 'light rain') + ' · ' : '';
+  el.textContent = `Live: ${wet}${Math.round(WX.temp_f)}°F · wind ${Math.round(WX.wind_mph)} mph from ${from}` + (WX.gust_mph > WX.wind_mph + 2 ? `, gusts ${Math.round(WX.gust_mph)}` : '') + (Math.abs(carry) >= 1 ? ` · air ${carry > 0 ? '+' : ''}${carry}% carry` : '') + ` · ${t}`;
   el.style.display = '';
 })();
 (function greenWarning() {
@@ -3243,7 +3306,7 @@ updateHoleHeader(); viewLabel();
   } else pl.style.display = 'none'; }
 toast('#' + HD.num + (HD.name ? ' · ' + HD.name : ''), `Par ${HD.par} · ${holeLenYds} yds · ` + (PIN_NOTE ? 'pin sheet' + (WX ? ' · live wind' : '') : WX ? 'live wind' : "today's pin & wind"), 2600);
 return { dispose() {
-  alive = false; AC.abort(); clearTimeout(toastT);
+  alive = false; AC.abort(); clearTimeout(toastT); document.body.style.background = '';
   scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); });
   renderer.renderLists.dispose();
   document.querySelectorAll('.pgrid').forEach(e => e.remove()); $('card').style.display = 'none'; $('reportDlg').style.display = 'none'; $('pickBar').style.display = 'none';
