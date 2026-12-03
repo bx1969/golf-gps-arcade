@@ -353,7 +353,7 @@
   .crow select.msel option { color: #000; } .crow .lbB, .card .lbB { flex: none; }
   #lookBox .lkName { margin-bottom: 18px; max-width: 360px; } #lookBox .lkName input { font-family: inherit; font-size: 16px; color: #f1f4ec; background: rgba(0,0,0,0.18); border: 1.5px solid var(--line); border-radius: 9px; padding: 9px 10px; -webkit-user-select: text; user-select: text; }
   @media (max-width: 560px) { .crow { flex-wrap: wrap; } .crow .ci { flex-basis: calc(100% - 80px); } .crow select.msel { margin-left: auto; } }
-  #liePic { display: block; margin-top: 3px; } #liePic svg { width: 66px; height: 42px; display: block; border-radius: 6px; background: linear-gradient(#9cc6e8, #cfe3f1 55%); }
+  #liePic { display: block; margin-top: 3px; } #liePic[hidden] { display: none; } #liePic svg { width: 66px; height: 42px; display: block; border-radius: 6px; background: linear-gradient(#9cc6e8, #cfe3f1 55%); }
   @media (max-width: 720px) { #liePic svg { width: 50px; height: 32px; } }
 </style>
 </head>
@@ -2226,19 +2226,36 @@ const ROUGH_LIES = {
   flyer: { name: 'Rough · flyer',        p: 0.35, speed: 1.13, CL: 0.70, launch: -1.2, spin: 0.08, err: 1.30, check: 0.45, sink: 0.012 },
   down:  { name: 'Rough · sitting down', p: 0.25, speed: 0.93, CL: 0.85, launch: -0.5, spin: 0.30, err: 1.50, check: 0.40, sink: 0.03 },
 };
-// side-on picture of a rough lie, target to the right. Grass is drawn as blades; blades in front of the ball are drawn over it.
+// side-on picture of the ball's lie, target to the right ("behind the ball" is the left). Blades in front of the ball are drawn over it.
+// kinds: tee, fairway, fringe, green, bunker, and the rough lies up / flyer / down
 function liePicSVG(kind) {
-  const W = 66, H = 42, G = 38, R = 8, rnd = (i => () => (i = (i * 9301 + 49297) % 233280) / 233280)(7);
-  const blades = (x0, x1, top, n, col) => { let d = ''; for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + rnd() * 0.8) / n, h = (G - top) * (0.75 + rnd() * 0.35), lean = (rnd() - 0.5) * 5;
-    d += `<path d="M${(x - 1.1).toFixed(1)} ${G} Q${(x + lean * 0.4).toFixed(1)} ${(G - h * 0.6).toFixed(1)} ${(x + lean).toFixed(1)} ${(G - h).toFixed(1)} Q${(x + lean * 0.4 + 0.6).toFixed(1)} ${(G - h * 0.6).toFixed(1)} ${(x + 1.1).toFixed(1)} ${G}Z" fill="${col}"/>`; } return d; };
-  const top = 22, cx = 33;
-  // ball height: sitting up = 65% of the ball above the deep grass; flyer = mostly clear; sitting down = deep in it, only the top shows
-  const cy = kind === 'up' ? top - R + 2 * R * 0.35 : kind === 'flyer' ? top - R + 2 * R * 0.5 : G - R + 1;
-  let back = blades(0, W, top + 3, 18, '#3c7f35'), front = blades(0, W, top, 16, '#5aa84c');
-  if (kind === 'flyer') back += blades(cx - R - 7, cx - R + 4, cy - R - 4, 7, '#4f9a43');           // grass caught behind the ball, between club and ball
-  if (kind === 'down') front += blades(cx - R - 2, cx + R + 2, cy - R + 1.5, 9, '#5aa84c');           // grass closing round it
-  const ball = `<circle cx="${cx}" cy="${cy.toFixed(1)}" r="${R}" fill="#fafafa" stroke="#9a9a9a" stroke-width="0.8"/><circle cx="${cx - 2.5}" cy="${(cy - 2.8).toFixed(1)}" r="2.2" fill="#fff"/>`;
-  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${kind}"><rect y="${G}" width="${W}" height="${H - G}" fill="#4a3a26"/>${back}${ball}${front}</svg>`;
+  const W = 66, H = 42, G = 36, R = 8, cx = 33, rnd = (i => () => (i = (i * 9301 + 49297) % 233280) / 233280)(7);
+  const blades = (x0, x1, top, n, col, wd = 1.1) => { let d = ''; for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + rnd() * 0.8) / n, h = (G - top) * (0.75 + rnd() * 0.35), lean = (rnd() - 0.5) * 5;
+    d += `<path d="M${(x - wd).toFixed(1)} ${G} Q${(x + lean * 0.4).toFixed(1)} ${(G - h * 0.6).toFixed(1)} ${(x + lean).toFixed(1)} ${(G - h).toFixed(1)} Q${(x + lean * 0.4 + 0.6).toFixed(1)} ${(G - h * 0.6).toFixed(1)} ${(x + wd).toFixed(1)} ${G}Z" fill="${col}"/>`; } return d; };
+  const turf = (h, c1, c2, n) => `<rect y="${G - h}" width="${W}" height="${h}" fill="${c1}"/>` + blades(0, W, G - h - 1.5, n, c2, 0.6);    // short mown grass: a band plus a fringe of tiny blades
+  const ballAt = cy => `<circle cx="${cx}" cy="${cy.toFixed(1)}" r="${R}" fill="#fafafa" stroke="#9a9a9a" stroke-width="0.8"/><circle cx="${cx - 2.5}" cy="${(cy - 2.8).toFixed(1)}" r="2.2" fill="#fff"/>`;
+  const soil = `<rect y="${G}" width="${W}" height="${H - G}" fill="#4a3a26"/>`;
+  let back = '', ball = '', front = '';
+  if (kind === 'tee') {                       // up on a peg above short tee-box grass
+    back = turf(3, '#5fae4b', '#6fc057', 40); const top = G - 3 - 9;
+    back += `<path d="M${cx - 3} ${top} L${cx + 3} ${top} L${cx + 1.2} ${top + 2} L${cx + 0.8} ${G + 3} L${cx - 0.8} ${G + 3} L${cx - 1.2} ${top + 2}Z" fill="#e8d2a6" stroke="#b99a62" stroke-width="0.5"/>`;
+    ball = ballAt(top - R + 0.5);
+  } else if (kind === 'fairway') {            // sitting up on top of short grass
+    back = turf(3.5, '#4f9e41', '#62b350', 46); ball = ballAt(G - 3.5 - R + 0.6); front = blades(cx - R + 1, cx + R - 1, G - 6.5, 9, '#62b350', 0.5);
+  } else if (kind === 'fringe') {             // a little longer than the fairway: the bottom of the ball sits in it
+    back = turf(5, '#4a9a3d', '#5aac4a', 46); ball = ballAt(G - 5 - R + 1.6); front = blades(cx - R - 1, cx + R + 1, G - 7, 10, '#5aac4a', 0.6);
+  } else if (kind === 'green') {              // smooth and very short; ball on top
+    back = `<rect y="${G - 2}" width="${W}" height="2" fill="#6cc25a"/>`; ball = ballAt(G - 2 - R);
+  } else if (kind === 'bunker') {             // settled a little into the sand
+    back = `<path d="M0 ${G - 4} Q${W / 2} ${G - 6} ${W} ${G - 4} L${W} ${G} L0 ${G}Z" fill="#e6d3a3"/>`; ball = ballAt(G - 4 - R + 2.5);
+    front = `<path d="M${cx - R - 3} ${G - 3} Q${cx} ${G - 6.5} ${cx + R + 3} ${G - 3} L${cx + R + 3} ${G} L${cx - R - 3} ${G}Z" fill="#dcc690"/>`;
+  } else {                                    // rough: deep grass. up = 65% of the ball above it; flyer = grass behind the ball; down = deep in it
+    const top = 20, cy = kind === 'up' ? top - R + 2 * R * 0.35 : kind === 'flyer' ? top - R + 2 * R * 0.5 : G - R + 1;
+    back = blades(0, W, top + 3, 18, '#3c7f35'); front = blades(0, W, top, 16, '#5aa84c'); ball = ballAt(cy);
+    if (kind === 'flyer') back += blades(cx - R - 7, cx - R + 4, cy - R - 4, 7, '#4f9a43');
+    if (kind === 'down') front += blades(cx - R - 2, cx + R + 2, cy - R + 1.5, 9, '#5aa84c');
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${kind}">${soil}${back}${ball}${front}</svg>`;
 }
 function roughLie() {
   const b = state.ball; if (surfAt(b.x, b.z) !== S_ROUGH) return null;
@@ -2471,7 +2488,8 @@ function updateUI() {
   $('toPin').textContent = state.done ? '—' : (surfAt(state.ball.x, state.ball.z) === S_GREEN || d < 20 ? (UNITS === 'm' ? d.toFixed(1) + ' m' : Math.round(d * 3.281) + ' ft') : du(d) + ' ' + ULs());
   { const sf = surfAt(state.ball.x, state.ball.z), RL = !state.done && sf === S_ROUGH ? roughLie() : null;
     $('lie').textContent = state.done ? 'Holed' : RL ? RL.name : SURF_NAME[sf] || '—';
-    const pic = $('liePic'); if (RL) { if (pic.dataset.k !== state.roughLie) { pic.innerHTML = liePicSVG(state.roughLie); pic.dataset.k = state.roughLie; } pic.hidden = false; } else pic.hidden = true; }
+    const kind = state.done ? null : RL ? state.roughLie : ({ [S_TEE]: 'tee', [S_FAIR]: 'fairway', [S_FRINGE]: 'fringe', [S_GREEN]: 'green', [S_BUNKER]: 'bunker' })[sf] || null;
+    const pic = $('liePic'); if (kind) { if (pic.dataset.k !== kind) { pic.innerHTML = liePicSVG(kind); pic.dataset.k = kind; } pic.hidden = false; } else pic.hidden = true; }
   const cl = CLUBS[state.club]; $('clubName').textContent = cl[1]; $('clubDist').textContent = state.club === PUTTER ? 'grid = feet (level)' : du(bagYds(cl[0]) / 1.0936) + ' ' + UL();
   const dh = PIN.y - sampleH(state.ball.x, state.ball.z);
   if (!state.done && state.club === PUTTER && state.mode === 'rest') {
