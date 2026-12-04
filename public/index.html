@@ -294,6 +294,11 @@
   .gCell .k { font-size: 11px; color: #b9d0bd; text-transform: uppercase; letter-spacing: 0.6px; } .gCell .v { font-size: 22px; font-weight: 800; } .gCell.mid .v { font-size: 30px; color: #f2c230; }
   .gSub { font-size: 12.5px; color: #d4e2d6; margin-top: 6px; } #gHaz { font-size: 12.5px; margin-top: 6px; display: grid; grid-template-columns: 1fr auto auto; gap: 1px 10px; }
   #gHaz .h { color: #d4e2d6; } #gHaz .n { text-align: right; font-weight: 700; }
+  body.gGreen #gpsPanel { display: flex; flex-direction: column; } body.gGreen #gPutt { order: -1; }   /* the read first, the buttons under it */
+  body.gGreen #gpsPanel .gRow, body.gGreen #gPlays, body.gGreen #gHaz, body.gGreen #gMeas { display: none !important; }
+  #gPuttTxt .pBig { font-size: 30px; font-weight: 800; color: #f2c230; line-height: 1.15; } #gPuttTxt .pBig small { font-size: 17px; color: #fff; font-weight: 700; margin-left: 6px; }
+  #gPuttTxt .pLine { font-size: 21px; font-weight: 600; color: #fff; margin-top: 5px; line-height: 1.25; } #gPuttTxt .pLine b { color: #f2c230; }
+  body.gGreen #gPutt .gBtns button { font-size: 17px; padding: 9px 14px; }
   .gBtns { display: flex; gap: 6px; margin-top: 8px; } .gBtns button, #pracBar button { font: inherit; font-size: 13px; font-weight: 600; color: #fff; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 6px 9px; cursor: pointer; }
   .gBtns button.on, #pracBar button.on { background: #f2c230; color: #1d2a12; }
   #pracBar { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 78px; gap: 6px; padding: 6px; flex-wrap: wrap; justify-content: center; }
@@ -509,9 +514,16 @@ const GPSL = window.GPSL = { on: false, test: (() => { try { return localStorage
 // a phone fix wanders by several metres; while you stand still, average the recent fixes (the precise ones count most), which settles
 // to a steadier, tighter spot. Walking (a fix well outside the current spread) starts a fresh average.
 GPSL.hist = [];
-function gpsAddFix(lat, lon, acc, t) {
+function gpsAddFix(lat, lon, acc, t, speed) {
   if (acc > 60) return;                                                    // too rough to use at all
   const H = GPSL.hist, m = 111320, cl = Math.cos(lat * Math.PI / 180);
+  // moving or still? the phone's own speed when it gives one, else how far the raw fixes step
+  const P = GPSL.raw; let v = speed != null && speed >= 0 ? speed : null;
+  if (v == null && P && t > P.t) { const dd = Math.hypot((lat - P.lat) * m, (lon - P.lon) * m * cl); v = dd > acc * 0.6 ? dd / ((t - P.t) / 1000) : 0; }
+  GPSL.raw = { lat, lon, t };
+  if (v != null) { if (v > 0.7) { GPSL.moving = true; GPSL.stillT = 0; } else if (v < 0.45) { if (!GPSL.stillT) GPSL.stillT = t; if (t - GPSL.stillT > 2500) GPSL.moving = false; } }
+  if (GPSL.moving) {   // walking or riding: follow each fix as it comes, no averaging (averaging is what made it lag behind)
+    H.length = 0; H.push({ lat, lon, acc, t }); GPSL.fix = { lat, lon, acc, rawAcc: acc, n: 1, moving: true }; return; }
   if (GPSL.fix) { const d = Math.hypot((lat - GPSL.fix.lat) * m, (lon - GPSL.fix.lon) * m * cl); if (d > Math.max(4, 1.5 * Math.min(acc, GPSL.fix.rawAcc || acc))) H.length = 0; }
   H.push({ lat, lon, acc, t }); while (H.length > 30 || (H.length && t - H[0].t > 45000)) H.shift();
   let w = 0, la = 0, lo = 0; H.forEach(f => { const k = 1 / (f.acc * f.acc); w += k; la += f.lat * k; lo += f.lon * k; });
@@ -522,9 +534,9 @@ function gpsLive(on) {
   if (on && !navigator.geolocation) { GPSL.err = 'This browser has no GPS'; GPSL.on = true; window.gpsFix && window.gpsFix(); return; }
   GPSL.on = on; GPSL.err = ''; GPSL.anchor = null;
   if (on && GPSL.watch == null) GPSL.watch = navigator.geolocation.watchPosition(
-    p => { gpsAddFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy || 50, p.timestamp || Date.now()); GPSL.err = ''; window.gpsFix && window.gpsFix(); },
+    p => { gpsAddFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy || 50, p.timestamp || Date.now(), p.coords.speed); GPSL.err = ''; window.gpsFix && window.gpsFix(); },
     e => { GPSL.err = e.code === 1 ? 'Location permission is off for this site' : 'No GPS fix yet (' + (e.message || 'timeout') + ')'; window.gpsFix && window.gpsFix(); },
-    { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
   if (!on && GPSL.watch != null) { navigator.geolocation.clearWatch(GPSL.watch); GPSL.watch = null; GPSL.fix = null; }
   window.gpsFix && window.gpsFix();
 }
@@ -3687,7 +3699,7 @@ function frame(t) {
   const cd = camera.position.distanceTo(state.ball); const sc = (camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18)) * ballK; ballMesh.scale.set(sc, sc, sc);
   flagCloth.tick(t / 1000, dt);
   golfer.tick(dt);
-  if (MODE === 'gps') { gpsLabelsTick(); gpsPuttTick(dt); }
+  if (MODE === 'gps') { gpsLabelsTick(); gpsPuttTick(dt); gpsStakesTick(); }
   flagMarkTick(dt);
   updateCamera(dt); if (window.__camOverride) window.__camOverride(camera, golfer); weatherFX.tick(dt); shadowFollow(ballMesh.position); updateOccluders(); renderer.render(scene, camera); drawMap();
   if (state.mode === 'flight' || state.mode === 'roll') updateUIThrottled(t);
@@ -3742,7 +3754,44 @@ function gpsDraw() {
     gLine([[Y.x, Y.z], M, gMid], 0x7fd3ff, 0.95); gLabel(M[0], M[1], `${du(a)} · ${du(b)} to go`);
     $('gMeas').innerHTML = `To that spot: <b>${du(a)}</b> ${UL()} (${suggestClub(a * 1.0936)[0]}) · then <b>${du(b)}</b> to the middle (${suggestClub(b * 1.0936)[0]})`; }
   else $('gMeas').textContent = 'Tap the course to measure to any spot.';
+  gStakes();
   gpsPuttRead();
+  gpsGreenMode(Y);
+}
+// Front and back of the green along the way the hole comes in: a red FRONT stake and a blue BACK stake with signs, so you can tell
+// which way you're looking on the green. (Fixed by the hole, not by where you stand.)
+const STAKE_TEX = {};
+function stakeTex(txt, bg) {
+  if (STAKE_TEX[txt]) return STAKE_TEX[txt];
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d');
+  g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, 248, 88, 14); g.fill(); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke();
+  g.fillStyle = '#fff'; g.font = '800 54px system-ui, -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 128, 52);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return STAKE_TEX[txt] = t;
+}
+function gStakes() {
+  let k = hole.length - 1; while (k > 0 && Math.hypot(hole[k][0] - gMid[0], hole[k][1] - gMid[1]) < 30) k--;
+  const dx = gMid[0] - hole[k][0], dz = gMid[1] - hole[k][1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  let f = null, b = null; for (let t = -60; t <= 60; t += 0.25) { const q = [gMid[0] + ux * t, gMid[1] + uz * t]; if (pip(q, ourGreen)) { if (f === null) f = t; b = t; } }
+  if (f === null) return;
+  gps.stakes = [];
+  [[f - 0.4, 'FRONT', '#d62828', 0xd62828], [b + 0.4, 'BACK', '#1f6fd1', 0x1f6fd1]].forEach(([t, txt, bg, col]) => {
+    const x = gMid[0] + ux * t, z = gMid[1] + uz * t, y = sampleH(x, z);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 8), new THREE.MeshLambertMaterial({ color: col }));
+    pole.position.set(x, y + 0.6, z); scene.add(pole); gps.objs.push(pole);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: stakeTex(txt, bg), depthTest: false, transparent: true }));
+    sp.center.set(0.5, 0); sp.position.set(x, y + 1.2, z); sp.renderOrder = 15; scene.add(sp); gps.objs.push(sp); gps.stakes.push(sp);
+  });
+}
+function gpsStakesTick() {   // keep the signs readable at any zoom: about the same size on screen
+  if (!gps.stakes) return; gps.stakes.forEach(sp => { if (!sp.parent) return; const d = camera.position.distanceTo(sp.position), w = Math.max(1.4, d * 0.075); sp.scale.set(w, w * 0.375, 1); sp.visible = gps.green || d < 90; });   // from far away they'd cover the green
+}
+// On (or just off) the green the panel becomes the putt read: big text, the yardages hidden, the hole info folded away
+function gpsGreenMode(Y) {
+  const sf = gps.you ? surfAt(Y.x, Y.z) : -1, on = !!gps.you && (sf === S_GREEN || sf === S_FRINGE);
+  if (on === !!gps.green) return; gps.green = on;
+  document.body.classList.toggle('gGreen', on);
+  if (on) { gps.hudWas = HUD.collapsed(); HUD.auto = true; HUD.set(true, false); if (!state.overview) { state.overview = true; viewLabel(); camSnap = true; } }
+  else if (HUD.auto) { HUD.auto = false; HUD.set(gps.hudWas, false); }
 }
 // ---------- putt read (GPS mode, on the green): the game's own roll physics, run as a separate simulation ----------
 // line: for a given pace, the start direction that rolls into the cup (bisection on which side of the cup the ball passes);
@@ -3786,15 +3835,20 @@ let gpsRead = null, gpsPuttAnim = null, gpsReadObjs = [];
 function gpsPuttRead() {
   gpsReadObjs.forEach(o => { scene.remove(o); o.geometry && o.geometry.dispose(); }); gpsReadObjs = [];
   const Y = gps.you, box = $('gPutt'); gpsRead = null;
-  if (!Y || surfAt(Y.x, Y.z) !== S_GREEN) { box.hidden = true; return; }
+  const sf = Y ? surfAt(Y.x, Y.z) : -1;
+  if (Y && (sf === S_FRINGE || (sf === S_GREEN && gps.moving))) {   // nearly there: say so instead of a stale read
+    box.hidden = false; $('gPuttGo').parentNode.hidden = true;
+    $('gPuttTxt').innerHTML = `<div class="pBig">${(Math.hypot(PIN.x - Y.x, PIN.z - Y.z) * 3.281).toFixed(0)} ft to the hole</div><div class="pLine">${sf === S_GREEN ? 'Stand still for the read' : 'Step onto the green for the read'}</div>`; return; }
+  $('gPuttGo').parentNode.hidden = false;
+  if (!Y || sf !== S_GREEN) { box.hidden = true; return; }
   const R = gpsRead = readPutt(Y.x, Y.z); if (!R) { box.hidden = true; return; }
   if (box.hidden && !state.overview) { state.overview = true; viewLabel(); camSnap = true; }   // just reached the green: the green from above, for the read
   box.hidden = false;
   const inch = m => Math.round(m * 39.37), ft = m => m * 3.281;
-  const aim = Math.abs(R.aimOff) < 0.03 ? 'Aim <b>straight at the cup</b>' : `Aim <b>${Math.abs(R.aimOff) >= 0.6 ? ft(Math.abs(R.aimOff)).toFixed(1) + ' ft' : inch(Math.abs(R.aimOff)) + ' in'} ${R.aimOff > 0 ? 'right' : 'left'}</b> of the cup`;
+  const aim = Math.abs(R.aimOff) < 0.03 ? 'Aim <b>straight at the cup</b>' : `Aim <b>${Math.abs(R.aimOff) >= 0.6 ? ft(Math.abs(R.aimOff)).toFixed(1) + ' ft' : inch(Math.abs(R.aimOff)) + ' in'} ${R.aimOff > 0 ? 'RIGHT' : 'LEFT'}</b> of the cup`;
   const pace = Math.abs(R.pct) < 4 ? 'normal pace' : `<b>${Math.round(Math.abs(R.pct))}% ${R.pct > 0 ? 'firmer' : 'softer'}</b>`;
-  const hill = Math.abs(R.dh) >= 0.03 ? ` (${R.dh > 0 ? 'uphill' : 'downhill'} ${inch(Math.abs(R.dh))} in)` : '';
-  $('gPuttTxt').innerHTML = `<b>${ft(R.D).toFixed(0)} ft</b> putt${hill} · ${aim} · hit it like a <b>${ft(R.plays).toFixed(0)} ft</b> putt, ${pace}`;
+  const hill = Math.abs(R.dh) >= 0.03 ? `${R.dh > 0 ? '⬆ uphill' : '⬇ downhill'} ${inch(Math.abs(R.dh))} in` : 'flat';
+  $('gPuttTxt').innerHTML = `<div class="pBig">${ft(R.D).toFixed(0)} ft putt <small>${hill}</small></div><div class="pLine">${aim}</div><div class="pLine">Hit it like <b>${ft(R.plays).toFixed(0)} ft</b> · ${pace}</div>`;
   // the read: the aim point beside the cup, the line out to it, and the ball's curving path
   const y = (x, z) => sampleH(x, z) + 0.03, ax = Math.sin(R.yaw), az = -Math.cos(R.yaw);
   const aimP = [gps.you.x + ax * R.D, gps.you.z + az * R.D];
@@ -3832,13 +3886,18 @@ if (MODE === 'gps') {
   const TEE0 = state.ball.clone(), holeKey = COURSE.id + '#' + HD.num, L = window.GPSL;
   const liveUI = () => { $('gLive').classList.toggle('on', !!L.on); $('gTest').classList.toggle('on', !!L.test);
     const t = $('gLiveTxt'); t.hidden = !L.on;
-    if (L.on) t.innerHTML = L.err ? '⚠️ ' + String(L.err).replace(/[<>&]/g, '') : !L.fix ? 'Waiting for GPS…' : `Live GPS ±${du(L.fix.acc)} ${UL()}` + (L.fix.n > 2 ? ` (steadied over ${L.fix.n} readings; stand still to tighten)` : '') + (L.test ? ' · <b>test</b>: where you started is the tee' : ''); };
+    if (L.on) t.innerHTML = L.err ? '⚠️ ' + String(L.err).replace(/[<>&]/g, '') : !L.fix ? 'Waiting for GPS…' : (L.moving ? '🚶 Moving · ' : '') + `Live GPS ±${du(L.fix.acc)} ${UL()}` + (L.fix.n > 2 ? ` (steadied over ${L.fix.n} readings; stand still to tighten)` : '') + (L.test ? ' · <b>test</b>: where you started is the tee' : ''); };
   window.gpsFix = () => {
     if (!L.on || !L.fix) { liveUI(); return; }
     const fx = toX(L.fix.lon), fz = toZ(L.fix.lat); let x = fx, z = fz;
     if (L.test) { if (!L.anchor || L.anchor.hole !== holeKey) L.anchor = { hole: holeKey, dx: TEE0.x - fx, dz: TEE0.z - fz }; x += L.anchor.dx; z += L.anchor.dz; }
-    const moved = !gps.you || Math.hypot(gps.you.x - x, gps.you.z - z) > 0.7;
-    if (moved && !gps.setting) { const first = !gps.you; placeBall(x, z); gps.you = state.ball.clone(); if (first) camSnap = true; gpsDraw(); }
+    const moved = !gps.you || Math.hypot(gps.you.x - x, gps.you.z - z) > (L.moving ? 0.7 : 0.3), now = performance.now();
+    gps.moving = !!L.moving;
+    if (moved && !gps.setting) { const first = !gps.you; placeBall(x, z); gps.you = state.ball.clone(); if (first) camSnap = true;
+      // on the move: the dot follows every fix; the numbers redraw every 1.5 s. Standing still: everything, every fix
+      if (!gps.moving || first || now - (gps.drawT || 0) > 1500) { gps.drawT = now; gpsDraw(); } else updateUI(); }
+    else if (!gps.moving && gps.wasMoving) gpsDraw();       // just stopped: the full picture (and the putt read)
+    gps.wasMoving = gps.moving;
     liveUI();
   };
   $('gLive').onclick = e => { e.stopPropagation(); gpsLive(!L.on); };
