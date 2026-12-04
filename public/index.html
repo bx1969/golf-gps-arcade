@@ -2247,7 +2247,7 @@ const GRASS_DETAIL = window.__grassDetail || (window.__grassDetail = (() => {
 
 // ---------- three.js scene ----------
 const canvas = document.getElementById('c');
-const renderer = RENDERER || (RENDERER = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }));
+const renderer = RENDERER || (RENDERER = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true }));   // (stencil: the cup is seen through the hole)
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
@@ -2439,12 +2439,28 @@ const texCanvas = document.createElement('canvas'); texCanvas.width = NX * PX; t
 function paintCup() {}   // the cup is a crisp 3D mesh now (see cupGroup), not painted into the 4-5 px/m ground texture
 // the cup: dark hole + white liner rim, lying on the green's slope (drawn ~1.4x regulation size so it reads from the fairway)
 const cupGroup = new THREE.Group();
+// the flagstick and cup model (pole with dark bands and a brass foot; cup liner and soil collar), loaded once
+const FLAGSTICK = window.__flagstick || (window.__flagstick = new Promise((res, rej) => { const l = new THREE.GLTFLoader(); if (THREE.MeshoptDecoder) l.setMeshoptDecoder(THREE.MeshoptDecoder); l.load('models/flagstick.glb', res, undefined, rej); }));
 (function () {
   const off = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.075, 32), new THREE.MeshBasicMaterial({ color: 0x0b0b0b, ...off }));
-  const rim = new THREE.Mesh(new THREE.RingGeometry(0.075, 0.092, 32), new THREE.MeshBasicMaterial({ color: 0xf4f4f0, ...off }));
-  const shade = new THREE.Mesh(new THREE.RingGeometry(0.092, 0.13, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, ...off }));
-  [hole, rim, shade].forEach((m, i) => { m.rotation.x = -Math.PI / 2; m.material.transparent = true; m.material.depthTest = false; m.renderOrder = 8 + (i === 2 ? 0 : i === 0 ? 2 : 1); cupGroup.add(m); });   // above the slope arrows / contours
+  // the hole: a dark disc until the modelled cup (models/flagstick.glb: white liner below a soil collar) arrives; then the disc
+  // becomes a stencil, and the cup is drawn only inside it, so you look down into the hole through the green
+  const K = 1.35;                                                    // a little larger than life (10.8 cm) so it reads from the fairway
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.054 * K, 40), new THREE.MeshBasicMaterial({ color: 0x0b0b0b, ...off }));
+  const shade = new THREE.Mesh(new THREE.RingGeometry(0.054 * K, 0.1, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, ...off }));
+  [hole, shade].forEach((m, i) => { m.rotation.x = -Math.PI / 2; m.material.transparent = i === 1; m.material.depthTest = false; m.renderOrder = 8; cupGroup.add(m); });
+  FLAGSTICK.then(g => {
+    hole.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilRef: 1,
+      stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+    const inHole = mt => { const m2 = new THREE.MeshLambertMaterial({ color: mt.color.clone().multiplyScalar(/White/.test(mt.name) ? 0.72 : 1),   // (inside the hole is in shade) side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp }); return m2; };
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse(o => { if (!o.isMesh) return;
+      const m = new THREE.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(inHole) : inHole(o.material)); o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
+      if (/^Cup/.test(o.name + ' ' + (o.parent && o.parent.name)) || / Cup/.test(' ' + (o.parent && o.parent.name))) { m.position.multiplyScalar(K); m.scale.multiplyScalar(K); m.renderOrder = 9; cupGroup.add(m); }
+      else if (/Pole/.test(o.name + ' ' + (o.parent && o.parent.name))) { m.scale.x *= 2.5; m.scale.z *= 2.5; m.renderOrder = 9.5; m.name = 'poleInCup'; cupGroup.add(m); }   // the pole's foot, seen down in the cup
+    });
+  }).catch(() => {});   // above the slope arrows / contours
   scene.add(cupGroup);
 })();
 function placeCup() {
@@ -2821,6 +2837,11 @@ const flagCloth = (function () {
   const POLE = 2.3, FW = 0.72, FH = 0.48, SX = 20, SY = 10;
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, POLE, 8), new THREE.MeshLambertMaterial({ color: 0xf6f6f2 })); pole.position.y = POLE / 2; flag.add(pole);
   const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), new THREE.MeshLambertMaterial({ color: 0xf6f6f2 })); tip.position.y = POLE; flag.add(tip);
+  FLAGSTICK.then(g => { g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isMesh || !/Pole/.test(o.name + ' ' + (o.parent && o.parent.name))) return;   // (a part with several materials loads as a group of meshes)
+    // the modelled pole (2.13 m, 13 mm): drawn 2.5× as thick and a touch taller so it still reads from a long way off
+    const ph = mt => new THREE.MeshPhongMaterial({ color: mt.color, shininess: 60, specular: 0x444444 }), m = new THREE.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(ph) : ph(o.material));
+    o.matrixWorld.decompose(m.position, m.quaternion, m.scale); m.scale.x *= 2.5; m.scale.z *= 2.5; m.scale.y *= POLE / 2.13; m.castShadow = true;
+    flag.remove(pole, tip); flag.add(m); }); }).catch(() => {});
   // the cloth texture: flag colour with the hole number; the back face uses a mirrored copy so the number reads the right way round
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 170; const c = cv.getContext('2d');
   c.fillStyle = '#e8b923'; c.fillRect(0, 0, 256, 170); c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(0, 0, 10, 170);   // hem along the pole
@@ -2840,6 +2861,7 @@ const flagCloth = (function () {
     sm += (w - sm) * Math.min(1, dt * 2.5);
     if (base > 0.05) { const want = Math.atan2(-WIND.z, WIND.x); if (dirS == null) dirS = want; let d = want - dirS; d = Math.atan2(Math.sin(d), Math.cos(d)); dirS += d * Math.min(1, dt * 1.5); }
     flag.rotation.y = dirS || 0;
+    { const pc = cupGroup.getObjectByName('poleInCup'); if (pc) pc.visible = flag.visible; }   // flag out: no pole in the cup
     const k = Math.min(1, sm / 9);                                  // 0 calm .. 1 a strong breeze (~20 mph)
     const lift = 0.18 + 1.33 * Math.sqrt(k);                       // angle of the cloth from hanging straight down (rad)
     const amp = 0.012 + 0.09 * Math.sqrt(k), freq = 2.2 + 11 * k, waves = 1.1 + 0.9 * k;
@@ -4011,6 +4033,7 @@ window.addEventListener('keydown', e => { if (fly.on && !typingNow(e)) stopFly()
 // ---------- camera ----------
 let camSnap = true, forceGreen = false, forceHole = false;   /* forceGreen: practice 'Move flag' shows the top-down green */ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function updateCamera(dt) {
+  if (window.__camLook) { const L = window.__camLook; camera.position.set(...L.pos); camera.lookAt(...L.at); if (camera.near !== 0.05) { camera.near = 0.05; camera.updateProjectionMatrix(); } return; }   // (tests: a fixed view)
   const b = state.ball; let tp, tl;
   let greenTop = false, greenUp = null;
   if (fly.on) { flyCamera(dt); return; }
