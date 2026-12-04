@@ -1963,9 +1963,18 @@ const SPECIES = {
   spruce:  { h: [12, 8],  r: [2.4, 1.0], cy: [0.52, 0.04], cv: 0.42 },      // conifer cone, branches near the ground
   cypress: { h: [9, 6],   r: [4.5, 2.5], cy: [0.72, 0.06], cv: 0.17 },      // Monterey cypress: flat-topped, windswept
   palm:    { h: [8, 6],   r: [3.2, 0.8], cy: [0.95, 0.02], cv: 0.06 },      // palm: tall thin trunk, frond head
+  liveoak: { h: [7, 4],   r: [5.0, 2.6], cy: [0.6, 0.06], cv: 0.22 },       // southern live oak: low, very wide, limbs reaching sideways
+  magnolia:{ h: [9, 5],   r: [2.6, 1.0], cy: [0.5, 0.05], cv: 0.42 },       // southern magnolia: dense dark oval, foliage near the ground
+  cedar:   { h: [6, 5],   r: [1.3, 0.6], cy: [0.5, 0.04], cv: 0.46 },       // eastern red cedar: narrow dark column
+  willow:  { h: [8, 4],   r: [4.0, 1.6], cy: [0.62, 0.05], cv: 0.3 },       // willow by the water: round crown, hanging curtains
+  snag:    { h: [9, 6],   r: [2.2, 1.2], cy: [0.6, 0.05], cv: 0.25 },       // dead tree: bare trunk and limbs
 };
-const MIX = { south: [['pine', 0.55], ['oak', 1]], north: [['maple', 0.5], ['spruce', 0.75], ['oak', 1]], west: [['pine', 0.6], ['oak', 1]],
-              pacific: [['cypress', 0.45], ['pine', 0.8], ['oak', 1]], palm: [['palm', 0.5], ['oak', 0.85], ['pine', 1]] }[REGION];
+const CONIFER = new Set(['pine', 'spruce', 'cypress', 'cedar']);
+const MIX = { south: [['pine', 0.46], ['oak', 0.7], ['liveoak', 0.83], ['magnolia', 0.91], ['cedar', 0.985], ['snag', 1]],
+              north: [['maple', 0.42], ['spruce', 0.64], ['oak', 0.86], ['cedar', 0.985], ['snag', 1]],
+              west: [['pine', 0.56], ['oak', 0.86], ['cedar', 0.985], ['snag', 1]],
+              pacific: [['cypress', 0.42], ['pine', 0.76], ['oak', 0.985], ['snag', 1]],
+              palm: [['palm', 0.46], ['liveoak', 0.66], ['oak', 0.8], ['pine', 0.93], ['magnolia', 0.99], ['snag', 1]] }[REGION];
 function pickSpecies(r) { const u = r(); return MIX.find(([, c]) => u < c)[0]; }
 // ---------- trees from aerial canopy map ----------
 const trees = []; // {x,z,y,type,h,r,cy}
@@ -1980,8 +1989,11 @@ function distToHoleLine(x, z) { let m = 1e9; for (const [P0, P1] of [...playLine
     const far = distToHoleLine(x, z) > 50; if (far && rnd() > (rows.length * TW > 9000 ? 0.4 : 0.6)) continue;   // deep woods drawn sparser
     if (distToHoleLine(x, z) < 9) continue;   // aerial canopy overhangs the chutes; real holes keep the line clear
     const s = surfAt(x, z); if (s === S_FAIR || s === S_GREEN || s === S_TEE || s === S_BUNKER || s === S_WATER || s === S_FRINGE || s === S_DITCH || s < 0) continue;
-    const sp = pickSpecies(rnd), pine = sp === 'pine' || sp === 'spruce' || sp === 'cypress';
-    const SH = SPECIES[sp], h = SH.h[0] + rnd() * SH.h[1], r = SH.r[0] + rnd() * SH.r[1];
+    let sp = pickSpecies(rnd);
+    if (REGION !== 'west' && REGION !== 'palm' && sp !== 'snag' && rnd() < 0.4) { for (let k = 0; k < 6; k++) if (surfAt(x + Math.cos(k) * 9, z + Math.sin(k) * 9) === S_WATER) { sp = 'willow'; break; } }   // willows by the water
+    const pine = CONIFER.has(sp);
+    const SH = SPECIES[sp], age = rnd() < 0.1 ? 0.55 + rnd() * 0.2 : 0.85 + rnd() * 0.35;   // one in ten a young tree; the rest bigger or smaller than usual
+    const h = (SH.h[0] + rnd() * SH.h[1]) * age, r = (SH.r[0] + rnd() * SH.r[1]) * (0.5 + age * 0.5);
     const cyy = h * (SH.cy[0] + rnd() * SH.cy[1]), cv = h * SH.cv;
     // crown hanging over a fairway/green/tee? (aerial canopy often catches edge trees) -> drop it
     let over = 0; for (let k = 0; k < 8; k++) { const ss = surfAt(x + Math.cos(k * Math.PI / 4) * r * 0.8, z + Math.sin(k * Math.PI / 4) * r * 0.8); if (ss === S_FAIR || ss === S_GREEN || ss === S_TEE) over++; }
@@ -2478,25 +2490,42 @@ ditches.forEach(dt => {
   const windDirAll = rnd() * Math.PI * 2;   // coastal cypress all lean the same way
   // branch-and-cluster detail is for the trees you play past: the 400 nearest the line of play, within 45 m of it (keeps phones smooth)
   const DETAIL = new Set(trees.map((t, i) => [i, t.far ? 1e9 : distToHoleLine(t.x, t.z)]).filter(([, d]) => d < 45).sort((a, b) => a[1] - b[1]).slice(0, 400).map(([i]) => i));
+  // trees: a picture of a real tree (img/trees/*.webp) that turns to face you. Seen from high
+  // above (the overview, GPS) a flat picture would show edge-on, so there the simple 3D crowns are drawn instead.
+  const BB = { liveoak: 1.656, pine: 0.762, slashpine: 0.738, baldcypress: 0.848, magnolia: 1.23, maple: 0.988, sabal: 0.918, washingtonia: 0.4375, willow: 1.031, cedar: 0.824, pecan: 1.156, snag: 0.781 };
+  const bbPic = (sp, u) => sp === 'pine' ? (u < 0.6 ? 'pine' : 'slashpine') : sp === 'oak' ? (u < 0.6 ? 'pecan' : 'maple') : sp === 'spruce' || sp === 'cedar' ? 'cedar' : sp === 'cypress' ? 'baldcypress' : sp === 'palm' ? (u < 0.5 ? 'sabal' : 'washingtonia') : sp;
+  const bbList = {};
   trees.forEach((t, ti) => {
-    const sp = t.sp || (t.pine ? 'pine' : 'oak'), conifer = sp === 'pine' || sp === 'spruce' || sp === 'cypress';
+    const sp = t.sp || (t.pine ? 'pine' : 'oak'), conifer = CONIFER.has(sp);
+    t.bb = !t.lone;   // every tree but the lone landmarks in play (those stay 3D: you see them up close from all sides)
+    if (t.bb) { const k = bbPic(sp, rnd()), hh = t.h * (k === 'washingtonia' ? 1.15 : k === 'liveoak' ? 1.1 : 1);
+      p.set(t.x, t.y - 0.2, t.z); q.identity(); s.set(hh * BB[k], hh, 1); m.compose(p, q, s); const v = 0.88 + rnd() * 0.24; c.setRGB(v, v, v);
+      (bbList[k] || (bbList[k] = [])).push([m.clone(), c.clone(), ti]); }
     const lean = sp === 'cypress' ? 0.18 + rnd() * 0.1 : sp === 'palm' ? (rnd() - 0.5) * 0.25 : (rnd() - 0.5) * (t.pine ? 0.12 : 0.18), leanDir = sp === 'cypress' ? windDirAll + (rnd() - 0.5) * 0.5 : rnd() * Math.PI * 2;
     const lx = Math.cos(leanDir) * lean, lz = Math.sin(leanDir) * lean;     // crown offset per metre of height
     // trunk
-    const detail = DETAIL.has(ti) && (sp === 'pine' || sp === 'oak' || sp === 'maple');      // near the line of play: branch-and-cluster crowns
+    const detail = DETAIL.has(ti) && (sp === 'pine' || sp === 'oak' || sp === 'maple' || sp === 'liveoak' || sp === 'magnolia' || sp === 'willow');      // near the line of play: branch-and-cluster crowns
     const fork = t.cy - t.cv * 0.75;                                                   // where a hardwood's trunk splits into limbs
-    const th = sp === 'pine' ? (detail ? t.h * 0.93 : t.cy + t.cv * 0.3) : sp === 'palm' ? t.h * 0.97 : sp === 'spruce' ? t.h * 0.85 : detail ? fork + 0.4 : t.cy,
-          tr = sp === 'palm' ? 0.17 + rnd() * 0.06 : t.pine ? 0.22 + rnd() * 0.12 : 0.3 + rnd() * 0.18;
+    const th = sp === 'pine' ? (detail ? t.h * 0.93 : t.cy + t.cv * 0.3) : sp === 'palm' ? t.h * 0.97 : sp === 'spruce' || sp === 'cedar' ? t.h * 0.85 : sp === 'snag' ? t.h * 0.9 : detail ? fork + 0.4 : t.cy,
+          tr = sp === 'palm' ? 0.17 + rnd() * 0.06 : sp === 'liveoak' ? 0.42 + rnd() * 0.2 : sp === 'cedar' ? 0.15 + rnd() * 0.06 : t.pine ? 0.22 + rnd() * 0.12 : 0.3 + rnd() * 0.18;
     e.set(lz, 0, -lx); q.setFromEuler(e); p.set(t.x, t.y - 0.3, t.z); s.set(tr, th + 0.3, tr); m.compose(p, q, s);
+    if (sp === 'snag') c.setHSL(0.08, 0.06, 0.42 + rnd() * 0.08); else   // a dead tree is weathered grey
     c.setHSL(sp === 'palm' ? 0.09 : t.pine ? 0.07 : 0.08, sp === 'palm' ? 0.18 : 0.25 + rnd() * 0.1, sp === 'palm' ? 0.36 + rnd() * 0.06 : 0.2 + rnd() * 0.08); trunkI.push([m.clone(), c.clone(), ti]);
     const limb = (bx, by, bz, ex, ey, ez, rad) => {     // a tapered branch from (b) to (e), drawn with the trunk mesh
       dv.set(ex - bx, ey - by, ez - bz); const len = dv.length(); dv.divideScalar(len || 1); q.setFromUnitVectors(Yax, dv);
       p.set(bx, by, bz); s.set(rad, len, rad); m.compose(p, q, s); trunkI.push([m.clone(), c.clone(), ti]); };
+    if (sp === 'snag') {              // dead tree: a few bare, crooked limbs and a broken top, no leaves
+      const nL = 3 + Math.floor(rnd() * 3);
+      for (let k = 0; k < nL; k++) { const y = t.h * (0.4 + rnd() * 0.45), a = rnd() * Math.PI * 2, out = t.r * (0.5 + rnd() * 0.6);
+        limb(t.x + lx * y, t.y + y, t.z + lz * y, t.x + lx * y + Math.cos(a) * out, t.y + y + out * (0.3 + rnd() * 0.7), t.z + lz * y + Math.sin(a) * out, tr * (0.3 + rnd() * 0.15)); }
+      return;
+    }
     const parts = [];   // foliage clusters: [ox, oz, height, width, depth, core scale]
     if (detail && sp !== 'pine') {   // oak / maple: the trunk forks into limbs that reach up and out; the leaves sit in clusters at their ends
-      const nL = 4 + Math.floor(rnd() * 3), bx = t.x + lx * fork, bz = t.z + lz * fork, by = t.y + fork;
+      const nL = (sp === 'liveoak' ? 6 : 4) + Math.floor(rnd() * 3), bx = t.x + lx * fork, bz = t.z + lz * fork, by = t.y + fork;
       for (let k = 0; k < nL; k++) {
-        const a = k / nL * Math.PI * 2 + rnd() * 0.7, out = t.r * (0.5 + rnd() * 0.32), up = t.cv * (0.55 + rnd() * 0.85);
+        const a = k / nL * Math.PI * 2 + rnd() * 0.7, out = t.r * (sp === 'liveoak' ? 0.62 + rnd() * 0.3 : sp === 'magnolia' ? 0.3 + rnd() * 0.2 : 0.5 + rnd() * 0.32),
+              up = t.cv * (sp === 'liveoak' ? 0.15 + rnd() * 0.45 : sp === 'magnolia' ? 0.6 + rnd() * 1.1 : 0.55 + rnd() * 0.85);
         const ex = t.x + lx * (fork + up) + Math.cos(a) * out, ez = t.z + lz * (fork + up) + Math.sin(a) * out, ey = t.y + fork + up;
         limb(bx, by, bz, ex, ey, ez, tr * (0.42 + rnd() * 0.12));
         const w = t.r * (0.46 + rnd() * 0.16);
@@ -2528,9 +2557,13 @@ ditches.forEach(dt => {
       return;
     }
     // crown: a dense core of lumpy blobs wrapped in see-through leaf / needle cards
-    const hue = conifer ? 0.24 + rnd() * 0.05 : sp === 'maple' ? 0.17 + rnd() * 0.06 : 0.2 + rnd() * 0.06;
+    let hue = conifer ? 0.24 + rnd() * 0.05 : sp === 'maple' ? 0.17 + rnd() * 0.06 : sp === 'magnolia' ? 0.27 + rnd() * 0.03 : sp === 'willow' ? 0.18 + rnd() * 0.03 : sp === 'liveoak' ? 0.22 + rnd() * 0.04 : 0.2 + rnd() * 0.06;
+    if (sp === 'cedar') hue = 0.3 + rnd() * 0.04;
+    const tone = sp === 'magnolia' || sp === 'cedar' ? 0.78 : sp === 'willow' ? 1.25 : sp === 'liveoak' ? 0.92 : 1;   // magnolia and cedar darker, willow lighter
+    // autumn: in Oct–Nov the hardwoods up north (and a few down south) turn
+    const mo = new Date().getMonth(); if ((sp === 'maple' || sp === 'oak') && (mo === 9 || mo === 10) && rnd() < (REGION === 'north' ? 0.75 : 0.2)) hue = 0.02 + rnd() * 0.11;
     if (detail) { /* clusters placed above */ }
-    else if (sp === 'spruce') {            // stacked tiers, widest at the bottom
+    else if (sp === 'spruce' || sp === 'cedar') {            // stacked tiers, widest at the bottom (cedar: a narrow column)
       const n = t.far ? 4 : 7; for (let k = 0; k < n; k++) { const f = k / (n - 1), y = t.cy - t.cv + f * t.cv * 2, w = t.r * (1 - f * 0.85); parts.push([0, 0, y, w, w * 0.55]); }
     } else if (sp === 'cypress') {    // two flat, wide layers
       const n = t.far ? 4 : 7; for (let k = 0; k < n; k++) { const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * t.r * 0.75, y = t.cy + (k % 2 ? 0.4 : -0.4) * t.cv * 1.6, w = t.r * (0.42 + rnd() * 0.2); parts.push([Math.cos(a) * rr, Math.sin(a) * rr, y, w, w * 0.4]); }
@@ -2542,9 +2575,13 @@ ditches.forEach(dt => {
         parts.push([Math.cos(a) * rr, Math.sin(a) * rr, t.cy + vy, sz, sz * (t.pine ? 0.55 + rnd() * 0.25 : 0.6 + rnd() * 0.25)]);
       }
     }
+    if (sp === 'willow') {   // hanging curtains round the crown, reaching most of the way down
+      const n = t.far ? 5 : 9; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + rnd() * 0.4, rr = t.r * (0.72 + rnd() * 0.2), top = t.cy, len = t.cy * (0.55 + rnd() * 0.25);
+        parts.push([Math.cos(a) * rr, Math.sin(a) * rr, top - len * 0.5, t.r * (0.32 + rnd() * 0.1), len * 0.55]); }
+    }
     parts.forEach(([ox, oz, cyk, w, hgt, core = 0.95]) => {
       p.set(t.x + ox + lx * cyk, t.y + cyk, t.z + oz + lz * cyk);
-      const L0 = (conifer ? 0.16 : 0.2) + rnd() * 0.08 + (cyk > t.cy ? 0.03 : 0), S0 = conifer ? 0.32 + rnd() * 0.1 : 0.34 + rnd() * 0.12;
+      const L0 = ((conifer ? 0.16 : 0.2) + rnd() * 0.08 + (cyk > t.cy ? 0.03 : 0)) * tone, S0 = conifer ? 0.32 + rnd() * 0.1 : (sp === 'willow' ? 0.42 : 0.34) + rnd() * 0.12;
       // core (slightly smaller and darker than before: the cards make the outer volume)
       const cs = core >= 0.9 ? 0.72 : core;
       e.set(rnd() * 6, rnd() * 6, rnd() * 6); q.setFromEuler(e); s.set(w * cs, hgt * cs, w * cs); m.compose(p, q, s);
@@ -2573,10 +2610,28 @@ ditches.forEach(dt => {
         p.set(t.x + lx * t.cy, t.y + t.cy - t.cv * (0.6 + rnd() * 0.6), t.z + lz * t.cy); s.set(0.05, t.r * (0.5 + rnd() * 0.4), 0.05); m.compose(p, q, s); trunkI.push([m.clone(), c.clone(), ti]); }
     }
   });
-  const inst = (geo, mat, list) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([mm, cc, ti], i) => { im.setMatrixAt(i, mm); im.setColorAt(i, cc); (trees[ti].parts || (trees[ti].parts = [])).push([im, i, mm]); }); scene.add(im); };
-  inst(trunkGeo, trunkMat, trunkI);
-  blobGeos.forEach((g, i) => inst(g, leafMat, blobs[i]));
-  inst(CG, leafCardMat, leafCards); inst(CG, needleCardMat, needleCards); inst(FG, frondMat, fronds);
+  const farG = new THREE.Group(), bbG = new THREE.Group(); scene.add(farG, bbG);
+  const inst = (geo, mat, list, grp) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([mm, cc, ti], i) => { im.setMatrixAt(i, mm); im.setColorAt(i, cc); (trees[ti].parts || (trees[ti].parts = [])).push([im, i, mm]); }); (grp || scene).add(im); return im; };
+  const split = (geo, mat, list) => { inst(geo, mat, list.filter(x => !trees[x[2]].bb)); inst(geo, mat, list.filter(x => trees[x[2]].bb), farG); };   // trees by the line of play always 3D; the rest 3D only from high up
+  split(trunkGeo, trunkMat, trunkI);
+  blobGeos.forEach((g, i) => split(g, leafMat, blobs[i]));
+  split(CG, leafCardMat, leafCards); split(CG, needleCardMat, needleCards); split(FG, frondMat, fronds);
+  const bbGeo = new THREE.PlaneGeometry(1, 1); bbGeo.translate(0, 0.5, 0); { const n = bbGeo.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); }   // lit from above, like the leaf cards
+  const tl = new THREE.TextureLoader();
+  Object.entries(bbList).forEach(([k, list]) => {
+    const tx = tl.load(`img/trees/${k}.webp`); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const mt = new THREE.MeshLambertMaterial({ map: tx, alphaTest: 0.45, side: THREE.DoubleSide });
+    mt.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
+      vec4 bbC = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      float bbW = length(instanceMatrix[0].xyz), bbH = length(instanceMatrix[1].xyz);
+      vec3 bbT = cameraPosition - bbC.xyz; bbT.y = 0.0; bbT = normalize(bbT + vec3(1e-4, 0.0, 0.0));
+      vec3 bbR = vec3(bbT.z, 0.0, -bbT.x);                                  // turn about the trunk to face the camera
+      vec4 mvPosition = viewMatrix * vec4(bbC.xyz + bbR * position.x * bbW + vec3(0.0, position.y * bbH, 0.0), 1.0);
+      gl_Position = projectionMatrix * mvPosition;`); };
+    const im = inst(bbGeo, mt, list, bbG); im.frustumCulled = false;
+  });
+  // which set to show: pictures at eye level, 3D crowns looking steeply down
+  window.__treeLOD = () => { const dir = camera.getWorldDirection(dv), steep = dir.y < -0.62; farG.visible = steep; bbG.visible = !steep; };
 })();
 // houses: one simple identical design (box + hip roof), two instanced meshes for the whole hole
 (function houseMeshes() {
@@ -3864,6 +3919,7 @@ function frame(t) {
   const cd = camera.position.distanceTo(state.ball); const sc = (camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18)) * ballK; ballMesh.scale.set(sc, sc, sc);
   flagCloth.tick(t / 1000, dt);
   golfer.tick(dt);
+  if (window.__treeLOD) window.__treeLOD();
   if (MODE === 'gps') { gpsLabelsTick(); gpsPuttTick(dt); gpsStakesTick(); gpsReadTick(); }
   flagMarkTick(dt);
   updateCamera(dt); if (window.__camOverride) window.__camOverride(camera, golfer); weatherFX.tick(dt); shadowFollow(ballMesh.position); updateOccluders(); renderer.render(scene, camera); drawMap();
