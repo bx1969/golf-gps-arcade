@@ -493,8 +493,8 @@ const COURSES_READY = fetch('data/courses.json').then(r => r.json()).then(a => {
 // at a club with several nines, any two make an 18 (first nine, then second): "id1+id2" entries, not listed on their own but
 // offered when you start one of the nines, and kept in My courses once played
 function addCombos() {
-  const nines = COURSES.filter(c => c.holes === 9 && !c.combo && c.club), clubs = {};
-  nines.forEach(c => (clubs[c.club] = clubs[c.club] || []).push(c));
+  const nines = COURSES.filter(c => c.holes === 9 && !c.combo && (c.osm || c.club)), clubs = {};
+  nines.forEach(c => { const k = c.osm || c.club; (clubs[k] = clubs[k] || []).push(c); });   // the same club: one map outline (names can differ)
   Object.values(clubs).forEach(list => { if (list.length < 2) return;
     list.forEach(a => list.forEach(b => { if (a === b) return;
       const tt = a.teeTotals && b.teeTotals ? Object.fromEntries(Object.keys(a.teeTotals).filter(k => b.teeTotals[k]).map(k => [k, a.teeTotals[k] + b.teeTotals[k]])) : null;
@@ -3784,7 +3784,7 @@ updateHoleHeader(); viewLabel();
       b.onclick = async e => { e.stopPropagation(); const c = COURSES.find(x => x.id === SRC_ID); if (!c) return; await askSection(c); loadHole(HD.num); }; pl.append(b); }
     pl.style.display = '';
   } else pl.style.display = 'none'; }
-toast('#' + HD.num + (HD.name ? ' · ' + HD.name : ''), `Par ${HD.par} · ${holeLenYds} yds · ` + (PIN_NOTE ? 'pin sheet' + (WX ? ' · live wind' : '') : WX ? 'live wind' : "today's pin & wind"), 2600);
+toast('#' + HD.num + (COURSE.id.includes('+') && HD.nine ? ' · ' + HD.nine + ' ' + HD.srcNum : '') + (HD.name ? ' · ' + HD.name : ''), `Par ${HD.par} · ${holeLenYds} yds · ` + (PIN_NOTE ? 'pin sheet' + (WX ? ' · live wind' : '') : WX ? 'live wind' : "today's pin & wind"), 2600);
 return { dispose() {
   alive = false; AC.abort(); clearTimeout(toastT); document.body.style.background = '';
   scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); });
