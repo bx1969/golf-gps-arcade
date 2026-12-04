@@ -3639,7 +3639,10 @@ function frame(t) {
   if (keys.ArrowLeft) aimBy(-AIM_STEP * dt * 60 * 0.6); if (keys.ArrowRight) aimBy(AIM_STEP * dt * 60 * 0.6);
   meterTick(t);
   if (state.mode === 'flight' || state.mode === 'roll') { const sub = 8, h = dt * 1.25 / sub; for (let i = 0; i < sub && (state.mode === 'flight' || state.mode === 'roll'); i++) step(h); }
-  ballK = 0.5;   // always the smaller ball (it used to grow while in flight)
+  ballK = 0.5;   // the smaller ball, except high in the air:
+  if (state.mode === 'flight') {   // as it climbs it swells (up to 3× from 25 m up: a drive peaks at 20–30 m) as if coming toward the camera, and shrinks as it falls
+    const h = Math.max(0, state.ball.y - sampleH(state.ball.x, state.ball.z)), t = Math.min(1, h / 25);
+    ballK *= 1 + 2 * t * t * (3 - 2 * t); }
   if (golfer.model && golfer.model.ballInHand && golfer.cele) ballMesh.position.copy(golfer.model.ballInHand); else ballMesh.position.copy(state.ball); if (!(golfer.model && golfer.model.ballInHand && golfer.cele)) ballMesh.position.y += (0.04 - (state.mode === 'rest' && state.roughLie && state.roughAt === state.ball.x.toFixed(2) + ',' + state.ball.z.toFixed(2) ? ROUGH_LIES[state.roughLie].sink : 0)) * ballK;
   const cd = camera.position.distanceTo(state.ball); const sc = (camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18)) * ballK; ballMesh.scale.set(sc, sc, sc);
   flagCloth.tick(t / 1000, dt);
@@ -3750,7 +3753,7 @@ if (MODE === 'practice') {
   const liveWind = WIND.clone();
   btn('pWind').textContent = 'Wind: live'; btn('pWind').onclick = e => { e.stopPropagation(); prac.calm = !prac.calm; if (prac.calm) WIND.set(0, 0, 0); else WIND.copy(liveWind); btn('pWind').textContent = prac.calm ? 'Wind: calm' : 'Wind: live'; updateUI(); };
 }
-window.__golf = { meter, meterPress: () => meterPress(), M_BOT, M_TOP, WIND: () => WIND, CLUBS, holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
+window.__golf = { ballK: () => ballK, meter, meterPress: () => meterPress(), M_BOT, M_TOP, WIND: () => WIND, CLUBS, holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
 // for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
 window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
