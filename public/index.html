@@ -397,8 +397,90 @@
   .crow select.msel option { color: #000; } .crow .lbB, .card .lbB { flex: none; }
   #lookBox .lkName { margin-bottom: 18px; max-width: 360px; } #lookBox .lkName input { font-family: inherit; font-size: 16px; color: #f1f4ec; background: rgba(0,0,0,0.18); border: 1.5px solid var(--line); border-radius: 9px; padding: 9px 10px; -webkit-user-select: text; user-select: text; }
   @media (max-width: 560px) { .crow { flex-wrap: wrap; } .crow .ci { flex-basis: calc(100% - 80px); } .crow select.msel { margin-left: auto; } }
+  #liePic img { display: block; width: 76px; height: 56px; border-radius: 9px; border: 1px solid rgba(216,178,90,0.45); object-fit: cover; }
+  @media (max-width: 720px) { #liePic img { width: 58px; height: 42px; border-radius: 7px; } }
   #liePic { display: block; margin-top: 3px; } #liePic[hidden] { display: none; } #liePic svg { width: 66px; height: 42px; display: block; border-radius: 6px; background: linear-gradient(#9cc6e8, #cfe3f1 55%); }
   @media (max-width: 720px) { #liePic svg { width: 50px; height: 32px; } }
+
+  /* ================= in-hole skin: dark green glass, gold edges, icon buttons ================= */
+  :root { --gold: #d8b25a; --goldHi: #f6d36b; --glass: linear-gradient(180deg, rgba(24,56,37,0.88), rgba(8,26,16,0.92)); }
+  .panel { background: var(--glass); border: 1.5px solid rgba(216,178,90,0.55); border-radius: 18px; box-shadow: 0 8px 24px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.07); }
+  .ic { width: 20px; height: 20px; flex: none; }
+  /* top bar */
+  #hud { border-radius: 18px; padding: 10px 14px 9px; }
+  #holeSel, #teeSel, #modeSel { -webkit-appearance: none; appearance: none; font-weight: 700; font-size: 14px; border-radius: 12px; padding: 5px 24px 5px 11px; margin-left: 0;
+    background: rgba(255,255,255,0.08) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 8px center / 9px 13px;
+    border: 1px solid rgba(216,178,90,0.45); color: #fff; }
+  #modeSel { color: #1d2a12; background-color: transparent; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3' fill='none' stroke='%231d2a12' stroke-width='1.6'/%3E%3C/svg%3E"), linear-gradient(180deg, #f8d86a, #e2b22c); background-repeat: no-repeat; background-position: right 8px center, 0 0; background-size: 9px 13px, 100% 100%; border-color: #f6d36b; }
+  #courseSel { font-size: 15px; }
+  #hudToggle { border-radius: 50%; width: 30px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center; border-color: rgba(216,178,90,0.45); }
+  #hud .k { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; } #toPin { color: var(--goldHi); }
+  #hud.collapsed #hudMini { font-size: 15px; } #hud.collapsed #hudMini b { color: var(--goldHi); font-size: 22px; }
+  /* map + wind */
+  #mapWrap { border-radius: 18px; padding: 6px 6px 8px; } #map { border-radius: 12px; }
+  #windDial { flex-direction: column; gap: 2px; } #windDialTxt { text-align: center; font-size: 14px; } #windDialTxt small { font-size: 11px; color: #dfe9e1; font-weight: 600; }
+  /* side buttons */
+  #views { border-radius: 18px; padding: 7px; gap: 6px; }
+  #views button, .gBtns button, #pracBar button { display: flex; align-items: center; gap: 8px; font-weight: 600; background: rgba(255,255,255,0.05); border: 1px solid rgba(216,178,90,0.4); border-radius: 12px; }
+  #views button { padding: 8px 12px; } #views button.on { background: rgba(246,211,107,0.22); border-color: var(--goldHi); } #views button:hover, .gBtns button:hover { background: rgba(255,255,255,0.12); }
+  /* swing meter */
+  #meterWrap { border-radius: 18px; padding: 10px 9px 9px; top: calc(50% + 40px); } #meterHead { font-size: 13px; font-weight: 800; color: #fff; letter-spacing: 1px; }
+  #meter { border-radius: 14px; background: linear-gradient(to top, rgba(0,0,0,0.25), rgba(255,255,255,0.06)); border: 1.5px solid rgba(216,178,90,0.5); }
+  #meterTxt { font-size: 12px; color: #eef4ee; font-weight: 600; }
+  /* club strip + SWING */
+  #controls { border-radius: 20px; padding: 10px 12px; gap: 12px; }
+  #controls .group button { min-width: 48px; height: 48px; padding: 0; font-size: 18px; border-radius: 13px; background: rgba(255,255,255,0.05); border: 1px solid rgba(216,178,90,0.4); }
+  #club { background: rgba(255,255,255,0.05); border: 1px solid rgba(216,178,90,0.4); border-radius: 13px; padding: 5px 12px; min-width: 104px; }
+  #club .name { font-size: 18px; } #club .dist { font-size: 12.5px; color: #dfe9e1; }
+  #swing { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 900; letter-spacing: 1px; padding: 12px 22px; border-radius: 16px; color: #1d1a0c;
+    background: linear-gradient(180deg, #fbe07a, #e6b52a); box-shadow: 0 4px 14px rgba(230,181,42,0.35), inset 0 1px 0 rgba(255,255,255,0.6); }
+  #swing.putt .swIc { -webkit-mask-image: url(img/putt-icon.png); mask-image: url(img/putt-icon.png); }
+  .puttIc { display: block; width: 24px; height: 24px; flex: none; background: currentColor; -webkit-mask: url(img/putt-icon.png) center / contain no-repeat; mask: url(img/putt-icon.png) center / contain no-repeat; }
+  #swing .swIc { display: block; width: 32px; height: 32px; flex: none; background: currentColor; -webkit-mask: url(img/swing-icon.png) center / contain no-repeat; mask: url(img/swing-icon.png) center / contain no-repeat; } #swing:hover { background: linear-gradient(180deg, #ffe88f, #efbf34); }
+  /* GPS panel */
+  #gpsPanel { border-radius: 20px; padding: 12px; }
+  .gRow { gap: 8px; } .gCell { background: rgba(0,0,0,0.18); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 7px 2px 6px; }
+  .gCell .k { font-weight: 700; font-size: 12px; } .gCell .v { font-size: 30px; } .gCell.mid { border: 1.5px solid var(--gold); background: linear-gradient(180deg, rgba(216,178,90,0.22), rgba(216,178,90,0.06)); box-shadow: 0 0 14px rgba(216,178,90,0.25); }
+  .gCell.mid .k { color: #f3e2ad; } .gCell.mid .v { font-size: 38px; color: var(--goldHi); }
+  #gPlays { text-align: center; font-size: 14px; margin-top: 8px; } #gPlays b { color: #fff; }
+  #gHaz { border: 1px solid rgba(216,178,90,0.3); border-radius: 12px; padding: 6px 10px; font-size: 14px; gap: 3px 14px; background: rgba(0,0,0,0.15); }
+  #gHaz .h { display: flex; align-items: center; gap: 7px; } #gHaz .h b { font-size: 14.5px; }
+  .hz { display: inline-block; width: 15px; height: 9px; border-radius: 50%; flex: none; } .hz.s { background: #e9d6a8; } .hz.w { background: #5aa9e6; }
+  #gMeas { text-align: center; }
+  .gBtns.gTiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 6px; }
+  .gTiles button { flex-direction: column; justify-content: center; gap: 3px; padding: 8px 2px 7px; font-size: 11.5px; line-height: 1.1; text-align: center; } .gTiles .ic { width: 22px; height: 22px; }
+  #gScore .gBtns button { justify-content: center; font-size: 15px; padding: 9px 12px; } #gScore .gBtns #gScoreBtn { flex: 1.4; } #gScore .gBtns #gCardBtn { flex: 1; }
+  #gScore .gGo { background: linear-gradient(180deg, #fbe07a, #e6b52a); color: #1d2a12; border-color: #f6d36b; font-weight: 800; }
+  #gPutt .gBtns button { justify-content: center; flex: 1; }
+  #gpsLabels div { background: rgba(8,26,16,0.82); border: 1px solid rgba(216,178,90,0.6); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  #helpBtn { border-color: rgba(216,178,90,0.55); background: rgba(8,26,16,0.85); }
+  /* exit: slide to confirm */
+  #exitDlg { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.45); }
+  #exitDlg .inner { position: static; width: min(360px, 92vw); padding: 18px; text-align: center; color: #fff; }
+  #exitDlg h3 { margin: 2px 0 6px; font-size: 21px; } #exitDlg p { margin: 0 0 16px; color: #d6e3d9; font-size: 14px; }
+  #exitDlg .track { position: relative; height: 58px; border-radius: 30px; background: rgba(0,0,0,0.35); border: 1.5px solid rgba(216,178,90,0.55); overflow: hidden; touch-action: none; }
+  #exitDlg .track span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-left: 40px; font-weight: 700; color: #e8efe9; letter-spacing: .3px; }
+  #exitDlg .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 58px; border-radius: 30px; background: linear-gradient(90deg, rgba(226,90,70,0.15), rgba(226,90,70,0.55)); }
+  #exitDlg .track span { z-index: 1; } #exitDlg .knob { z-index: 2; }
+  #exitDlg .knob { position: absolute; left: 4px; top: 4px; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #1d1a0c; background: linear-gradient(180deg, #fbe07a, #e6b52a); box-shadow: 0 2px 8px rgba(0,0,0,0.4); cursor: grab; touch-action: none; }
+  #exitDlg .knob .ic { width: 24px; height: 24px; }
+  #exitDlg .stay { margin-top: 14px; width: 100%; padding: 11px; border-radius: 12px; font-weight: 700; border-color: rgba(216,178,90,0.45); }
+  @media (max-width: 720px) {
+    #hud { border-radius: 16px; padding: 8px 10px; }
+    #holeSel, #teeSel, #modeSel { font-size: 12.5px; padding: 4px 19px 4px 8px; border-radius: 11px; background-position: right 6px center; background-size: 8px 12px; }
+    #modeSel { background-position: right 6px center, 0 0; background-size: 8px 12px, 100% 100%; }
+    #hud .title { column-gap: 5px; } #hudToggle { width: 26px; height: 26px; font-size: 11px; }
+    #hud .big { font-size: 19px; }
+    #mapWrap { border-radius: 16px; padding: 5px 5px 6px; } #map { width: 78px; height: 156px; }
+    #views { width: 98px; padding: 5px; gap: 5px; border-radius: 16px; } #views button { padding: 7px 6px; font-size: 11.5px; gap: 5px; border-radius: 11px; white-space: nowrap; } #views .ic { width: 16px; height: 16px; }
+    #meterWrap { border-radius: 16px; padding: 7px 6px 6px; } #meterHead { font-size: 11px; } #meterTxt { font-size: 10.5px; }
+    #controls { border-radius: 18px; padding: 8px; gap: 5px; }
+    #controls { gap: 4px; padding: 7px; } #controls .group { gap: 4px; }
+    #controls .group button { min-width: 36px; width: 36px; height: 44px; font-size: 15px; border-radius: 12px; }
+    #club { min-width: 74px; padding: 4px 4px; } #club .name { font-size: 14.5px; } #club .dist { font-size: 11px; }
+    #swing { font-size: 15.5px; padding: 11px 10px; gap: 4px; border-radius: 14px; letter-spacing: .5px; } #swing .swIc { width: 26px; height: 26px; }
+    #gpsPanel { padding: 10px; border-radius: 18px; } .gCell .v { font-size: 26px; } .gCell.mid .v { font-size: 34px; }
+  }
 </style>
 </head>
 <body>
@@ -487,8 +569,7 @@
   <div class="gSub" id="gPlays"></div>
   <div id="gHaz"></div>
   <div class="gSub" id="gMeas">Tap the course to measure to any spot.</div>
-  <div class="gBtns"><button id="gLive" title="Follow your phone's location">🛰 Live GPS</button><button id="gHere" title="Only needed when live GPS can't find you: tap where you are">📍 I'm here</button></div>
-  <div class="gBtns"><button id="gFind" title="On the green: point the camera at the flagstick and it puts the hole there">📷 Find flag</button><button id="gFlag" title="Put the flag where it really is today">⛳ Move flag</button><button id="gTest" title="For testing away from the course: wherever you are becomes this hole's tee, and you move on the hole as you move in real life">🧪 Test</button></div>
+  <div class="gBtns gTiles"><button id="gLive" title="Follow your phone's location">🛰 Live GPS</button><button id="gHere" title="Only needed when live GPS can't find you: tap where you are">📍 I'm here</button><button id="gFind" title="On the green: point the camera at the flagstick and it puts the hole there">📷 Find flag</button><button id="gFlag" title="Put the flag where it really is today">⛳ Move flag</button><button id="gTest" title="For testing away from the course: wherever you are becomes this hole's tee, and you move on the hole as you move in real life">🧪 Test</button></div>
   <div class="gSub" id="gLiveTxt" hidden></div>
   <div id="gPutt" hidden><div class="gSub" id="gPuttTxt"></div><div class="gBtns"><button id="gPuttGo">⛳ Putt</button><button id="gPuttRe">↻ Read again</button></div></div>
   <div id="gScore"><div class="gSub" id="gScoreTxt"></div><div class="gBtns"><button id="gScoreBtn" class="gGo">📝 Score</button><button id="gDrive" hidden title="At your ball after the tee shot: how far it went, and whether it found the fairway">📏 Measure drive</button><button id="gCardBtn">🗒 Card</button></div></div>
@@ -515,6 +596,54 @@
   <button id="swing">SWING</button>
 </div>
 
+<script>
+// Line icons for the in-hole buttons (24×24, drawn with the text colour)
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+const ICON = {
+  view: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0"/><path d="M10 8.5v7l6-3.5z" fill="currentColor"/>',
+  eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  fly: '<path d="M2.5 13.5l7-1.5L14 4.5h2l-2 8 5.5-.5 1.5-2.5h1.5l-1 4 1 4H21l-1.5-2.5-5.5-.5 2 8h-2L9.5 16l-7-1.5z" stroke-linejoin="round"/>',
+  slow: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2.5h6"/>',
+  photo: '<path d="M4 7l5-3 6 3 5-3v13l-5 3-6-3-5 3z"/><path d="M9 4v13M15 7v13"/>',
+  exit: '<path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+  restart: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',
+  report: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  live: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/>',
+  pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  cam: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/>',
+  flag: '<path d="M7 21V3M7 3l10 4-10 4"/><path d="M3 21h8"/>',
+  move: '<path d="M10 17V4l8 3-8 3"/><path d="M4 20h12M6 17.5l-2 2.5 2 2.5M14 17.5l2 2.5-2 2.5"/>',
+  test: '<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/>',
+  clip: '<path d="M9 4h6v3H9z"/><path d="M15 5h3v16H6V5h3"/><path d="M9 14l2 2 4-4"/>',
+  card: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/>',
+  ruler: '<path d="M3 16L16 3l5 5L8 21z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>',
+  putt: '<path d="M12 21V4l7 3-7 3"/><ellipse cx="12" cy="21" rx="5" ry="1.3"/>',
+  again: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>',
+  golfer: '<circle cx="9.5" cy="3.6" r="2" fill="currentColor" stroke="none"/><path d="M9.5 6.5L8 13l3 3-1 6M8 13l-3 3.5-1 5M9.3 8.5l5 1.2M14.3 9.7L19 2.5M9.3 8.5L12.5 12.5" stroke-width="2.2"/>',
+};
+const svgI = k => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg>`;
+function setBtn(id, label, icon) { const b = document.getElementById(id); if (!b) return; b.innerHTML = (icon ? svgI(icon) : '') + `<span class="lb">${label}</span>`; }
+[['btnView', 'Overview', 'view'], ['btnFly', 'Fly over', 'fly'], ['btnSlow', 'Slow-mo', 'slow'], ['btnHome', 'Exit', 'exit'], ['btnReset', 'Restart', 'restart'], ['btnReport', 'Report', 'report'],
+ ['gLive', 'Live GPS', 'live'], ['gHere', 'I’m here', 'pin'], ['gFind', 'Find flag', 'cam'], ['gFlag', 'Move flag', 'move'], ['gTest', 'Test', 'test'],
+ ['gScoreBtn', 'Score', 'clip'], ['gCardBtn', 'Card', 'card'], ['gPuttRe', 'Read again', 'again']].forEach(a => setBtn(...a));
+document.getElementById('gPuttGo').innerHTML = '<i class="puttIc" aria-hidden="true"></i><span class="lb">Putt</span>';
+document.getElementById('swing').innerHTML = '<i class="swIc" aria-hidden="true"></i><span class="lb">SWING</span>';   // golfer silhouette (img/swing-icon.png), in the button's text colour
+// Exit: slide to confirm (a stray tap on Exit can't end the round)
+function confirmExit(go) {
+  const d = document.createElement('div'); d.id = 'exitDlg';
+  d.innerHTML = `<div class="inner panel"><h3>Leave this round?</h3><p>Your round is saved: pick it up again from the home screen.</p>
+    <div class="slide"><div class="track"><span>Slide to exit</span><i class="fill"></i><b class="knob">${svgI('exit')}</b></div></div><button class="stay">Keep playing</button></div>`;
+  document.body.appendChild(d);
+  const tr = d.querySelector('.track'), kn = d.querySelector('.knob'), fill = d.querySelector('.fill'); let x0 = null, max = 0, done = false;
+  const set = x => { kn.style.transform = `translateX(${x}px)`; fill.style.width = (x + kn.offsetWidth) + 'px'; };
+  const end = () => d.remove();
+  kn.addEventListener('pointerdown', e => { x0 = e.clientX; max = tr.clientWidth - kn.offsetWidth - 8; kn.setPointerCapture(e.pointerId); kn.style.transition = 'none'; e.stopPropagation(); });
+  kn.addEventListener('pointermove', e => { if (x0 == null || done) return; const x = Math.max(0, Math.min(max, e.clientX - x0)); set(x);
+    if (x >= max - 2) { done = true; if (navigator.vibrate) navigator.vibrate(25); setTimeout(() => { end(); go(); }, 120); } });
+  kn.addEventListener('pointerup', () => { if (done) return; x0 = null; kn.style.transition = 'transform .25s'; set(0); });
+  d.querySelector('.stay').onclick = end; d.addEventListener('pointerdown', e => { if (e.target === d) end(); });
+}
+</script>
 <div id="meterWrap" class="panel">
   <div id="meterHead">Swing</div>
   <div id="meter">
@@ -522,7 +651,7 @@
     <div class="mline" id="lineTop"></div><div class="mline" id="lineBot"></div>
     <div id="meterPow"></div><div id="meterMark"></div>
   </div>
-  <div id="meterTxt">Click to start</div>
+  <div id="meterTxt">Tap to start</div>
 </div>
 <div id="pickBar" class="panel"><span>Tap the spot on the course or the hole map</span> <button id="pickNoSpot">No specific spot</button> <button id="pickCancel">Cancel</button></div>
 <div id="reportDlg"><div class="inner panel">
@@ -3088,15 +3217,17 @@ function updateUI() {
   if (typeof meter !== 'undefined') updateMeterGrid();
   $('stroke').textContent = Math.min(state.stroke, 11);
   { const d0 = distToPin(), onG = surfAt(state.ball.x, state.ball.z) === S_GREEN || d0 < 20;
-    $('hudMini').innerHTML = state.done ? `Par ${HD.par} · Holed` : `<b>${onG ? (UNITS === 'm' ? d0.toFixed(1) + ' m' : Math.round(d0 * 3.281) + ' ft') : du(d0) + ' ' + ULs()}</b> to pin · Shot ${Math.min(state.stroke, 11)} · Par ${HD.par} · ${SURF_NAME[surfAt(state.ball.x, state.ball.z)] || ''}`; }
+    $('hudMini').innerHTML = state.done ? `Par ${HD.par} · Holed` : `<b>${onG ? (UNITS === 'm' ? d0.toFixed(1) + ' m' : Math.round(d0 * 3.281) + ' ft') : du(d0) + ' ' + ULs()}</b> to pin · Shot ${Math.min(state.stroke, 11)} · Par ${HD.par}${state.mode === 'rest' ? ' · ' + (SURF_NAME[surfAt(state.ball.x, state.ball.z)] || '') : ''}`; }
   const d = distToPin();
   $('toPin').textContent = state.done ? '—' : (surfAt(state.ball.x, state.ball.z) === S_GREEN || d < 20 ? (UNITS === 'm' ? d.toFixed(1) + ' m' : Math.round(d * 3.281) + ' ft') : du(d) + ' ' + ULs());
   { const sf = surfAt(state.ball.x, state.ball.z), RL = !state.done && sf === S_ROUGH ? roughLie() : null;
-    $('lie').textContent = state.done ? 'Holed' : RL ? RL.name : SURF_NAME[sf] || '—';
+    $('lie').textContent = state.done ? 'Holed' : state.mode !== 'rest' ? '—' : RL ? RL.name : SURF_NAME[sf] || '—';   // the lie only once the ball has stopped
     // the lie picture only once the ball has stopped (not while it flies, rolls or waits for a drop)
     const kind = state.done || state.mode !== 'rest' ? null : RL ? state.roughLie : ({ [S_TEE]: state.club === 0 ? 'tee' : 'teelow', [S_FAIR]: 'fairway', [S_FRINGE]: 'fringe', [S_GREEN]: 'green', [S_BUNKER]: 'bunker' })[sf] || null;
-    const pic = $('liePic'); if (kind) { if (pic.dataset.k !== kind) { pic.innerHTML = liePicSVG(kind); pic.dataset.k = kind; } pic.hidden = false; } else pic.hidden = true; }
-  const cl = CLUBS[state.club]; $('clubName').textContent = cl[1]; $('clubDist').textContent = state.club === PUTTER ? 'grid = feet (level)' : du(bagYds(cl[0]) / 1.0936) + ' ' + UL();
+    const pic = $('liePic'); if (kind) { if (pic.dataset.k !== kind) { pic.innerHTML = `<img src="img/lie/${kind === 'teelow' ? 'tee' : kind}.webp" alt="">`; /* photo-style lie pictures, img/lie/*.webp */ pic.dataset.k = kind; } pic.hidden = false; } else pic.hidden = true; }
+  const cl = CLUBS[state.club]; $('clubName').textContent = cl[1];
+  { const sw = $('swing'), pt = state.club === PUTTER; if (sw.classList.contains('putt') !== pt) { sw.classList.toggle('putt', pt); sw.querySelector('.lb').textContent = pt ? 'PUTT' : 'SWING'; } }   /* putter: putter icon, PUTT */
+  $('clubDist').textContent = state.club === PUTTER ? 'grid = feet (level)' : du(bagYds(cl[0]) / 1.0936) + ' ' + UL();
   const dh = PIN.y - sampleH(state.ball.x, state.ball.z);
   if (!state.done && state.club === PUTTER && state.mode === 'rest') {
     // green read: average lateral slope along the putt line -> break estimate
@@ -3138,7 +3269,7 @@ const mapBg = document.createElement('canvas'); mapBg.width = mapC.width; mapBg.
   const across = WIND.x * -mDir[1] + WIND.z * mDir[0], along = WIND.x * mDir[0] + WIND.z * mDir[1];
   $('windDialG').setAttribute('transform', `rotate(${Math.atan2(across, along) * 180 / Math.PI})`);
   const mph = Math.round(windSpeed * 2.237), rel = along / (Math.hypot(across, along) || 1);
-  $('windDialTxt').innerHTML = mph < 1 ? 'Calm' : `${mph} mph<small>${rel > 0.5 ? 'helping' : rel < -0.5 ? 'into you' : 'cross'}</small>`;
+  $('windDialTxt').innerHTML = mph < 1 ? 'Calm' : `${mph} mph<small>${rel > 0.5 ? 'Helping' : rel < -0.5 ? 'Into you' : 'Crosswind'}</small>`;
 })();
 function drawMap() {
   mctx.drawImage(mapBg, 0, 0);
@@ -3168,7 +3299,7 @@ function updateMeterGrid() {
   $('sweet').style.display = putt ? 'none' : 'block'; $('meterOver').style.opacity = putt ? 0.35 : 1;
   if (putt) for (let ft = 10; ft <= 60; ft += 10) { const d = document.createElement('div'); d.className = 'pgrid'; d.style.bottom = ((M_BOT + ft / 60 * (M_TOP - M_BOT)) * 100) + '%'; d.innerHTML = `<span>${ft} ft</span>`; $('meter').appendChild(d); }
   $('meterHead').textContent = putt ? 'Putt' : 'Swing';
-  if (meter.phase === 0) $('meterTxt').textContent = putt ? 'Click, then set strength' : 'Click to start';
+  if (meter.phase === 0) $('meterTxt').textContent = TOUCH ? (putt ? 'Tap, then set strength' : 'Tap to start') : (putt ? 'Click, then set strength' : 'Click to start');
 }
 const toPower = pos => pos <= M_TOP ? Math.max(0.02, (pos - M_BOT) / (M_TOP - M_BOT)) : 1 + 0.15 * (pos - M_TOP) / (M_MAX - M_TOP);
 function meterPress() {
@@ -3212,7 +3343,7 @@ hold($('aimL'), () => aimBy(-AIM_STEP)); hold($('aimR'), () => aimBy(AIM_STEP));
 $('clubUp').onclick = () => clubBy(-1); $('clubDn').onclick = () => clubBy(1);   // + = longer club
 $('swing').addEventListener('pointerdown', e => { e.preventDefault(); meterPress(); }, SIG);
 $('meter').addEventListener('pointerdown', e => { e.preventDefault(); meterPress(); }, SIG);
-function viewLabel() { $('btnView').textContent = state.overview ? 'Play view' : (state.club === PUTTER ? 'Green view' : 'Overview'); }
+function viewLabel() { setBtn('btnView', state.overview ? 'Play view' : (state.club === PUTTER ? 'Green view' : 'Overview'), state.overview ? 'eye' : 'view'); }
 $('btnView').onclick = () => { if (typeof fly !== 'undefined' && fly.on) stopFly(); state.overview = !state.overview; viewLabel(); camSnap = true; };
 $('btnReset').onclick = resetHole; $('cardBtn').onclick = resetHole;
 const keys = {};
@@ -3766,7 +3897,7 @@ const golfer = (function () {
 
 // ---------- fly-over: ball -> green, then circle the green with contours on ----------
 var fly = { on: false, t: 0 };   // var: updateUI may run before this line
-$('btnFly').textContent = '✈ Fly over'; $('btnFly').classList.remove('on');
+setBtn('btnFly', 'Fly over', 'fly'); $('btnFly').classList.remove('on');
 const flyG = (() => {
   const gc = centroid(ourGreen); let R = 0, sxx = 0, szz = 0, sxz = 0;
   ourGreen.forEach(([x, z]) => { const dx = x - gc[0], dz = z - gc[1]; R = Math.max(R, Math.hypot(dx, dz)); });
@@ -3784,10 +3915,10 @@ function startFly() {
   fly.T1 = L < 25 ? 1.6 : Math.min(7, 2.5 + L / 70);           // seconds to fly in
   fly.arc = Math.min(45, 8 + L * 0.12);                          // how high the path rises mid-flight
   fly.t = 0; fly.on = true; contours.visible = true; contours.setTop('fly'); slopeArrows.setK(1.6); slopeArrows.visible = true; $('slopeKey').style.display = 'block'; ring.visible = false; ribbon.visible = false;
-  $('btnFly').textContent = '✕ Exit fly-over'; $('btnFly').classList.add('on');
+  setBtn('btnFly', 'Stop', 'fly'); $('btnFly').classList.add('on');
 }
 function stopFly() {
-  if (!fly.on) return; fly.on = false; $('btnFly').textContent = '✈ Fly over'; $('btnFly').classList.remove('on');
+  if (!fly.on) return; fly.on = false; setBtn('btnFly', 'Fly over', 'fly'); $('btnFly').classList.remove('on');
   camera.up.set(0, 1, 0); updateUI();
   const vis = state.mode === 'rest' && !state.done && MODE !== 'gps'; ring.visible = vis; ribbon.visible = vis;
 }
@@ -3969,7 +4100,7 @@ function gpsDraw() {
     if (!n) return; const side = lat / n > 6 ? 'R' : lat / n < -6 ? 'L' : ''; const c = centroid(poly); rows.push({ nm: nm + (side ? ' ' + side : ''), lo, hi, c });
   }));
   rows.sort((a, b) => a.lo - b.lo);
-  $('gHaz').innerHTML = rows.length ? '<div class="h"><b>Hazard</b></div><div class="n">reach</div><div class="n">carry</div>' + rows.slice(0, 6).map(r => `<div class="h">${r.nm}</div><div class="n">${du(r.lo)}</div><div class="n">${du(r.hi)}</div>`).join('') : '';
+  $('gHaz').innerHTML = rows.length ? '<div class="h"><b>Hazard</b></div><div class="n">reach</div><div class="n">carry</div>' + rows.slice(0, 6).map(r => `<div class="h"><i class="hz ${/water/i.test(r.nm) ? 'w' : 's'}"></i>${r.nm}</div><div class="n">${du(r.lo)}</div><div class="n">${du(r.hi)}</div>`).join('') : '';
   rows.filter(r => r.hi < fb.front - 8).slice(0, 5).forEach(r => gLabel(r.c[0], r.c[1], `${r.nm.split(' ')[0]} ${du(r.lo)}–${du(r.hi)}`));
   // measured spot
   if (gps.meas) { const M = gps.meas, a = Math.hypot(M[0] - Y.x, M[1] - Y.z), b = Math.hypot(gMid[0] - M[0], gMid[1] - M[1]);
@@ -4194,7 +4325,7 @@ if (MODE === 'gps') {
     if (h && par >= 4 && h.fir) bits.push(FW[h.fir]); if (h && h.drive) bits.push('drive ' + dTxt(h.drive));
     const r = GR.cur(CID, CL, TEESET, false); if (r) { const H = Object.values(r.holes).filter(x => x.score > 0); if (H.length) { const d = H.reduce((a, x) => a + x.score - x.par, 0); bits.push(`round ${H.reduce((a, x) => a + x.score, 0)} (${d === 0 ? 'E' : d > 0 ? '+' + d : d}) thru ${H.length}`); } }
     $('gScoreTxt').innerHTML = bits.join(' · ');
-    $('gScoreBtn').textContent = h && h.score ? '📝 Edit score' : '📝 Score';
+    setBtn('gScoreBtn', h && h.score ? 'Edit score' : 'Score', 'clip');
     const away = gps.you ? Math.hypot(gps.you.x - teeC[0], gps.you.z - teeC[1]) * YD : 0;
     $('gDrive').hidden = !(driverHole && gps.you && away > 60 && !gps.green && !(h && h.score));
     $('gDrive').textContent = h && h.drive ? `📏 ${dTxt(h.drive)} · again` : '📏 Measure drive';
@@ -4678,12 +4809,12 @@ function renderFind() {
 let findT = null;
 document.getElementById('findBox').addEventListener('input', () => { clearTimeout(findT); findT = setTimeout(renderFind, 120); });
 document.getElementById('findBox').addEventListener('focus', loadTX, { once: true });
-document.getElementById('btnHome').addEventListener('click', e => { e.stopPropagation(); exitRound(); });
+document.getElementById('btnHome').addEventListener('click', e => { e.stopPropagation(); confirmExit(exitRound); });   // slide to confirm
 // slow-mo: the golfer's swing plays at ¼ speed (the ball still flies at normal speed once it's struck); remembered on this device
 (function slowMo() {
   const b = document.getElementById('btnSlow');
   try { window.SLOWMO = localStorage.getItem('slowmo') === '1'; } catch (e) { window.SLOWMO = false; }
-  const show = () => { b.classList.toggle('on', window.SLOWMO); b.textContent = window.SLOWMO ? '🐢 Slow-mo: on' : '🐢 Slow-mo'; };
+  const show = () => { b.classList.toggle('on', window.SLOWMO); setBtn('btnSlow', 'Slow-mo', 'slow'); };
   show();
   b.addEventListener('click', e => { e.stopPropagation(); window.SLOWMO = !window.SLOWMO; try { localStorage.setItem('slowmo', window.SLOWMO ? '1' : '0'); } catch (er) {} show(); });
 })();
