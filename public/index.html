@@ -2378,8 +2378,10 @@ const texCanvas = document.createElement('canvas'); texCanvas.width = NX * PX; t
   const COV = cc2.getImageData(0, 0, W, Hh).data;
   // hole axis for mowing stripes
   const ax = hole[hole.length - 1][0] - hole[0][0], az = hole[hole.length - 1][1] - hole[0][1], al = Math.hypot(ax, az), ux = ax / al, uz = az / al;
+  // (5, water: the ground under the pond is painted as a damp bank, so where the bank rises above the water surface it reads as
+  // grass, not blue; the water itself is its own surface)
   const col = {
-    0: [74, 112, 52], 1: [104, 158, 70], 2: [112, 176, 84], 3: [104, 160, 72], 4: [222, 205, 160], 5: [52, 92, 120], 6: [96, 150, 66], 7: [70, 98, 46]
+    0: [74, 112, 52], 1: [104, 158, 70], 2: [112, 176, 84], 3: [104, 160, 72], 4: [222, 205, 160], 5: [64, 84, 48], 6: [96, 150, 66], 7: [70, 98, 46]
   };
   // real aerial photo for the rough and everything off the course (playing surfaces keep their mowed look)
   let PH = null;
@@ -2407,7 +2409,7 @@ const texCanvas = document.createElement('canvas'); texCanvas.width = NX * PX; t
       if (fc > 0.02) { const fs = (Math.floor(((wx - hole[0][0]) * -uz + (wz - hole[0][1]) * ux) / 8) & 1) ? 1.10 : 0.92; r = r * (1 - fc) + 104 * fs * fc; gg = gg * (1 - fc) + 158 * fs * fc; b = b * (1 - fc) + 70 * fs * fc; } }
     else if (s === S_ROUGH || s === S_DITCH) { r += n * 22; gg += n * 26; b += n * 12; }
     else if (s === S_BUNKER) { r += n * 14; gg += n * 14; b += n * 12; }
-    else if (s === S_WATER) { r += n * 4; gg += n * 6; b += n * 8; }
+    else if (s === S_WATER) { r += n * 14; gg += n * 16; b += n * 8; }
     // alpha carries the surface for the close-up grass detail (see terrainMesh): 255 grass, 250 green, 245 sand, 235 water
     const o = (y * W + x) * 4; d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = s === S_GREEN ? 250 : s === S_BUNKER ? 245 : s === S_WATER ? 235 : 255;
   }
