@@ -101,7 +101,11 @@
   #repCats button.on { background: #e8b923; color: #1d1a0c; border-color: #e8b923; font-weight: 700; }
   #repNote { font: inherit; font-size: 14px; color: #fff; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 8px; resize: vertical; }
   #repMsg { font-size: 12px; color: #ffd27a; min-height: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; max-height: 30vh; overflow: auto; }
-  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #1d3527; }
+  #loading { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #062214; color: #fff; font-size: 15px; }
+  #loading img { display: block; width: min(100vw, calc((100vh - 96px) * 0.5276)); height: auto; max-height: calc(100vh - 96px); object-fit: contain; }
+  #loadBar { width: min(78vw, 340px); height: 9px; margin-top: 18px; border: 1px solid rgba(204,255,30,.35); border-radius: 6px; overflow: hidden; }
+  #loadBar i { display: block; height: 100%; width: 0; background: #c8f51e; border-radius: 6px; box-shadow: 0 0 10px rgba(200,245,30,.6); }
+  #loadTxt { margin-top: 12px; font-weight: 600; opacity: .9; text-align: center; padding: 0 16px; }
   @media (max-width: 720px) {
     #hud { top: 8px; left: 8px; right: 92px; min-width: 0; padding: 6px 9px; font-size: 11px; line-height: 1.35; border-radius: 10px; }
     #hud .title { font-size: 12.5px; }
@@ -406,7 +410,14 @@
   <div class="card pane" id="lookBox"></div>
   </section>
 </div></div>
-<div id="loading">Building the hole from map, lidar and aerial data…</div>
+<div id="loading"><img src="img/splash.webp" alt="Get fairway ready · Golf GPS &amp; Arcade"><div id="loadBar"><i></i></div><div id="loadTxt">Loading…</div></div>
+<script>
+// splash: the bar creeps toward the end while the hole builds (the real time isn't known), and fills when it's done
+(function () { const el = document.getElementById('loading'), bar = el.querySelector('#loadBar i'); let t0 = performance.now(), on = true;
+  window.showLoading = msg => { if (el.style.display === 'none' || !on) { t0 = performance.now(); bar.style.width = '0'; } on = true; el.style.display = 'flex'; if (msg) document.getElementById('loadTxt').textContent = msg; };
+  new MutationObserver(() => { if (el.style.display === 'none') { on = false; bar.style.width = '100%'; } }).observe(el, { attributes: true, attributeFilter: ['style'] });
+  (function tick() { if (on) bar.style.width = (92 * (1 - Math.exp(-(performance.now() - t0) / 2500))).toFixed(1) + '%'; requestAnimationFrame(tick); })(); })();
+</script>
 <canvas id="c"></canvas>
 
 <div id="hud" class="panel">
@@ -1491,7 +1502,7 @@ async function fetchWeather(id) {      // read the hourly reading saved by the w
 function liveWeather(id) { const w = WEATHER[id]; return w && w.at && Date.now() - Date.parse(w.at) < 3 * 3600e3 && w.wind_mph != null ? w : null; }
 async function loadCourse(id, holeNum) {
   const c = COURSES.find(c => c.id === id) || COURSES[0];
-  document.getElementById('loading').style.display = 'flex'; document.getElementById('loading').textContent = 'Loading ' + c.label + '…';
+  showLoading('Loading ' + c.label + '…');
   { const sh = pinSheet(nineOf(c.id)); if (sh && sh.type === 'sections' && todaySection(nineOf(c.id)) === undefined) await askSection(COURSES.find(x => x.id === nineOf(c.id)) || c); }   // first round of the day on a section course
   const getC = async x => { if (!courseCache[x.id]) { const r = await fetch(x.file); courseCache[x.id] = await r.json(); } return courseCache[x.id]; };
   if (c.combo && !courseCache[c.id]) {
@@ -1524,7 +1535,7 @@ function loadPhoto(HD) {               // aerial photo for this hole, if the cou
 function loadHole(num) {
   applyRoundUI();
   if (CURRENT) { CURRENT.dispose(); CURRENT = null; }
-  document.getElementById('loading').style.display = 'flex'; document.getElementById('loading').textContent = 'Building the hole…';
+  showLoading('Building the hole…');
   const HDn = HOLES.find(h => h.num === num);
   loadPhoto(HDn).then(() => setTimeout(() => { if (CURRENT) { CURRENT.dispose(); CURRENT = null; } CURRENT = playHole(HDn); document.getElementById('loading').style.display = 'none'; document.getElementById('holeSel').value = num; try { history.replaceState(null, '', '#' + COURSE.id + '-' + num); } catch (e) {} }, 30));
 }
