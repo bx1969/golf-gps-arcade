@@ -458,7 +458,7 @@
   <div class="gSub" id="gPlays"></div>
   <div id="gHaz"></div>
   <div class="gSub" id="gMeas">Tap the course to measure to any spot.</div>
-  <div class="gBtns"><button id="gLive" title="Follow your phone's location">🛰 Live GPS</button><button id="gHere">📍 I'm here</button><button id="gUnits">yds / m</button></div>
+  <div class="gBtns"><button id="gLive" title="Follow your phone's location">🛰 Live GPS</button><button id="gHere" title="Only needed when live GPS can't find you: tap where you are">📍 I'm here</button></div>
   <div class="gBtns"><button id="gFind" title="On the green: point the camera at the flagstick and it puts the hole there">📷 Find flag</button><button id="gFlag" title="Put the flag where it really is today">⛳ Move flag</button><button id="gTest" title="For testing away from the course: wherever you are becomes this hole's tee, and you move on the hole as you move in real life">🧪 Test</button></div>
   <div class="gSub" id="gLiveTxt" hidden></div>
   <div id="gPutt" hidden><div class="gSub" id="gPuttTxt"></div><div class="gBtns"><button id="gPuttGo">⛳ Putt</button><button id="gPuttRe">↻ Read again</button></div></div>
@@ -1438,7 +1438,7 @@ function snapshotRound() {
 function keepRound() { const r = snapshotRound(); if (r) saveRound(r); else if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 function onHoleFinished() { if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 let UNITS = (() => { try { return localStorage.getItem('units') === 'm' ? 'm' : 'yd'; } catch (e) { return 'yd'; } })();
-function setUnits(u) { UNITS = u; try { localStorage.setItem('units', u); } catch (e) {} }
+function setUnits(u) { UNITS = u; try { localStorage.setItem('units', u); } catch (e) {} if (window.__unitsChanged) window.__unitsChanged(); }   // My Settings → My Bag: Yards / Metres
 const du = m => Math.round(UNITS === 'm' ? m : m * 1.0936), UL = () => UNITS === 'm' ? 'm' : 'yds', ULs = () => UNITS === 'm' ? 'm' : 'y';
 // ---------- my bag: which clubs you carry and how far you hit each (yards, full swing) ----------
 const CLUB_DEF = [['Dr','Driver',230],['3W','3 Wood',212],['5W','5 Wood',200],['4H','4 Hybrid',188],['5i','5 Iron',176],['6i','6 Iron',165],['7i','7 Iron',152],['8i','8 Iron',140],['9i','9 Iron',128],['PW','P Wedge',115],['GW','G Wedge',100],['SW','S Wedge',85],['LW','L Wedge',65]];
@@ -3885,6 +3885,7 @@ if (MODE === 'gps') {
   // tee, and every later fix moves you the same distance and direction on the hole as you moved in real life (north is north)
   const TEE0 = state.ball.clone(), holeKey = COURSE.id + '#' + HD.num, L = window.GPSL;
   const liveUI = () => { $('gLive').classList.toggle('on', !!L.on); $('gTest').classList.toggle('on', !!L.test);
+    $('gHere').hidden = !!(L.on && !L.err);   // live GPS working: it already knows where you are
     const t = $('gLiveTxt'); t.hidden = !L.on;
     if (L.on) t.innerHTML = L.err ? '⚠️ ' + String(L.err).replace(/[<>&]/g, '') : !L.fix ? 'Waiting for GPS…' : (L.moving ? '🚶 Moving · ' : '') + `Live GPS ±${du(L.fix.acc)} ${UL()}` + (L.fix.n > 2 ? ` (steadied over ${L.fix.n} readings; stand still to tighten)` : '') + (L.test ? ' · <b>test</b>: where you started is the tee' : ''); };
   window.gpsFix = () => {
@@ -3924,7 +3925,7 @@ if (MODE === 'gps') {
     toast('Flag set ' + how, 'all the numbers and the putt read use it', 1800); gpsDraw(); updateUI(); return true;
   };
   $('gFind').onclick = e => { e.stopPropagation();
-    if (!gps.you) { toast('First, where are you?', 'turn on 🛰 Live GPS (or 📍 I’m here)', 2000); return; }
+    if (!gps.you) { toast('First, where are you?', 'turn on 🛰 Live GPS', 2000); return; }
     const toPin = (Math.atan2(PIN.x - gps.you.x, -(PIN.z - gps.you.z)) / Math.PI * 180 + 360) % 360;
     PinFinder.open({ lat: LAT0, lon: LON0, unit: UNITS, guess: toPin,
       fmt: m => UNITS === 'm' ? m.toFixed(1) + ' m' : (m < 18.3 ? Math.round(m * 3.281) + ' ft' : Math.round(m * 1.0936) + ' yds'),
@@ -3932,10 +3933,9 @@ if (MODE === 'gps') {
         placeFlag(Y.x + Math.sin(b) * d, Y.z - Math.cos(b) * d, 'by camera'); } });
   };
   window.__gpsPlaceFlag = placeFlag;   // for tests
-  $('gPuttGo').onclick = e => { e.stopPropagation(); gpsPuttGo(); }; $('gPuttRe').onclick = e => { e.stopPropagation(); gpsPuttRead(); };
+  $('gPuttGo').onclick = e => { e.stopPropagation(); gpsPuttGo(); };
+  $('gPuttRe').onclick = e => { e.stopPropagation(); gpsPuttRead(); };
   $('gHere').onclick = e => { e.stopPropagation(); gps.setting = !gps.setting; $('gHere').classList.toggle('on', gps.setting); if (gps.setting) toast('Tap where you are', 'on the course or the map', 1800); };
-  $('gUnits').onclick = e => { e.stopPropagation(); setUnits(UNITS === 'm' ? 'yd' : 'm'); updateHoleHeader(); updateUI(); gpsDraw(); };
-  $('gUnits').textContent = UNITS === 'm' ? 'Metres → yards' : 'Yards → metres';
   gpsDraw();
 }
 // a tall gold beacon over the flag in the overview (the real flag is only 2 m tall), and a pulse when the flag moves
@@ -3975,6 +3975,7 @@ if (MODE === 'practice') {
   btn('pWind').textContent = 'Wind: live'; btn('pWind').onclick = e => { e.stopPropagation(); prac.calm = !prac.calm; if (prac.calm) WIND.set(0, 0, 0); else WIND.copy(liveWind); btn('pWind').textContent = prac.calm ? 'Wind: calm' : 'Wind: live'; updateUI(); };
 }
 window.__golf = { ballK: () => ballK, meter, M_BOT, M_TOP, gpsHere: (x, z) => { placeBall(x, z); gps.you = state.ball.clone(); gpsDraw(); return gpsRead; }, simPutt: (x, z, yaw, v, c) => simPutt(x, z, yaw, v, c), WIND: () => WIND, CLUBS, holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
+window.__unitsChanged = () => { updateHoleHeader(); updateUI(); if (MODE === 'gps') gpsDraw(); };   // My Settings → Distances
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
 // for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
 window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
@@ -4384,7 +4385,7 @@ window.addEventListener('hashchange', () => {
 });
 function renderBag() {
   const box = document.getElementById('bagBox'); const n = BAG.have.length + 1;
-  box.innerHTML = `<h2 class="pt">My Bag</h2><p class="pd">Set your full-swing distances for GPS club suggestions and Arcade shots.</p>
+  box.innerHTML = `<h2 class="pt">My Bag</h2><p class="pd">Set your full-swing distances for GPS club suggestions and Arcade shots. Yards or Metres here is used everywhere, GPS mode included.</p>
     <div class="bagTop"><div class="seg" role="group" aria-label="Units"><button data-u="yd" class="${UNITS === 'm' ? '' : 'on'}">Yards</button><button data-u="m" class="${UNITS === 'm' ? 'on' : ''}">Metres</button></div><span class="vsep"></span>
     <b>${n} clubs with putter</b>${n > 14 ? '<span class="warn">over the 14-club limit</span>' : ''}</div><div class="bagGrid">` +
     CLUB_DEF.map(([id, nm]) => `<label><input type="checkbox" data-id="${id}" ${inBag(id) ? 'checked' : ''}><span>${nm}</span><input type="number" min="10" max="400" step="1" data-d="${id}" value="${du(bagYds(id) / 1.0936)}" ${inBag(id) ? '' : 'disabled'}><span class="u">${UNITS === 'm' ? 'm' : 'y'}</span></label>`).join('') + '</div>';
