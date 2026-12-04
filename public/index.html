@@ -441,7 +441,9 @@
   <div class="gSub" id="gPlays"></div>
   <div id="gHaz"></div>
   <div class="gSub" id="gMeas">Tap the course to measure to any spot.</div>
-  <div class="gBtns"><button id="gHere">📍 I'm here</button><button id="gUnits">yds / m</button></div>
+  <div class="gBtns"><button id="gLive" title="Follow your phone's location">🛰 Live GPS</button><button id="gHere">📍 I'm here</button><button id="gUnits">yds / m</button></div>
+  <div class="gBtns"><button id="gTest" title="For testing away from the course: wherever you are becomes this hole's tee, and you move on the hole as you move in real life">🧪 Test: start me on the tee</button></div>
+  <div class="gSub" id="gLiveTxt" hidden></div>
 </div>
 <div id="pracBar" class="panel"><button id="pFlag">⛳ Move flag</button><button id="pDrop">● Drop ball</button><button id="pAgain">↺ Again</button><button id="pWind">Wind: live</button></div>
 <div id="gpsLabels"></div>
@@ -489,6 +491,18 @@
 <script>
 // the course list lives in data/courses.json (the course builder adds to it); initRound waits for it
 const COURSES = [];
+// live GPS (GPS mode): one watcher for the whole session; each hole reads the latest fix through window.gpsFix
+const GPSL = window.GPSL = { on: false, test: (() => { try { return localStorage.getItem('gpsTest') === '1'; } catch (e) { return false; } })(), fix: null, watch: null, anchor: null, err: '' };
+function gpsLive(on) {
+  if (on && !navigator.geolocation) { GPSL.err = 'This browser has no GPS'; GPSL.on = true; window.gpsFix && window.gpsFix(); return; }
+  GPSL.on = on; GPSL.err = ''; GPSL.anchor = null;
+  if (on && GPSL.watch == null) GPSL.watch = navigator.geolocation.watchPosition(
+    p => { GPSL.fix = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 0 }; GPSL.err = ''; window.gpsFix && window.gpsFix(); },
+    e => { GPSL.err = e.code === 1 ? 'Location permission is off for this site' : 'No GPS fix yet (' + (e.message || 'timeout') + ')'; window.gpsFix && window.gpsFix(); },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+  if (!on && GPSL.watch != null) { navigator.geolocation.clearWatch(GPSL.watch); GPSL.watch = null; GPSL.fix = null; }
+  window.gpsFix && window.gpsFix();
+}
 const COURSES_READY = fetch('data/courses.json').then(r => r.json()).then(a => { COURSES.push(...a); addCombos(); }).catch(e => console.error('course list', e));
 // at a club with several nines, any two make an 18 (first nine, then second): "id1+id2" entries, not listed on their own but
 // offered when you start one of the nines, and kept in My courses once played
@@ -1504,6 +1518,7 @@ function loadHole(num) {
 <script>
 function playHole(HD) {
 'use strict';
+window.gpsFix = null;   // the last hole's live-GPS hook (GPS mode sets a new one below)
 const AC = new AbortController(), SIG = { signal: AC.signal }; let alive = true;
 const DEM = HD.dem, GREEN1M = HD.green;
 // ---------- geo helpers ----------
@@ -3710,6 +3725,25 @@ function gpsLabelsTick() {
 }
 if (MODE === 'gps') {
   gps.you = null; state.overview = true; viewLabel(); camSnap = true;
+  // ---- live GPS: follow the phone. Test mode (for trying it away from the course): the first fix on each hole becomes that hole's
+  // tee, and every later fix moves you the same distance and direction on the hole as you moved in real life (north is north)
+  const TEE0 = state.ball.clone(), holeKey = COURSE.id + '#' + HD.num, L = window.GPSL;
+  const liveUI = () => { $('gLive').classList.toggle('on', !!L.on); $('gTest').classList.toggle('on', !!L.test);
+    const t = $('gLiveTxt'); t.hidden = !L.on;
+    if (L.on) t.innerHTML = L.err ? '⚠️ ' + String(L.err).replace(/[<>&]/g, '') : !L.fix ? 'Waiting for GPS…' : `Live GPS ±${du(L.fix.acc)} ${UL()}` + (L.test ? ' · <b>test</b>: where you started is the tee' : ''); };
+  window.gpsFix = () => {
+    if (!L.on || !L.fix) { liveUI(); return; }
+    const fx = toX(L.fix.lon), fz = toZ(L.fix.lat); let x = fx, z = fz;
+    if (L.test) { if (!L.anchor || L.anchor.hole !== holeKey) L.anchor = { hole: holeKey, dx: TEE0.x - fx, dz: TEE0.z - fz }; x += L.anchor.dx; z += L.anchor.dz; }
+    const moved = !gps.you || Math.hypot(gps.you.x - x, gps.you.z - z) > 0.7;
+    if (moved && !gps.setting) { const first = !gps.you; placeBall(x, z); gps.you = state.ball.clone(); if (first) camSnap = true; gpsDraw(); }
+    liveUI();
+  };
+  $('gLive').onclick = e => { e.stopPropagation(); gpsLive(!L.on); };
+  $('gTest').onclick = e => { e.stopPropagation(); L.test = !L.test; L.anchor = null; try { localStorage.setItem('gpsTest', L.test ? '1' : ''); } catch (x) {}
+    if (L.test && !L.on) gpsLive(true); else { gps.you = null; window.gpsFix(); }
+    toast(L.test ? 'Test mode on' : 'Test mode off', L.test ? 'Where you are now is the tee; walk and you move on the hole' : 'Back to your real location', 2200); };
+  liveUI(); if (L.on) window.gpsFix();
   $('gHere').onclick = e => { e.stopPropagation(); gps.setting = !gps.setting; $('gHere').classList.toggle('on', gps.setting); if (gps.setting) toast('Tap where you are', 'on the course or the map', 1800); };
   $('gUnits').onclick = e => { e.stopPropagation(); setUnits(UNITS === 'm' ? 'yd' : 'm'); updateHoleHeader(); updateUI(); gpsDraw(); };
   $('gUnits').textContent = UNITS === 'm' ? 'Metres → yards' : 'Yards → metres';
