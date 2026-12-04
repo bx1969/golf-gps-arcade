@@ -4169,7 +4169,12 @@ function updateCamera(dt) {
   camera.position.copy(camPos); camera.lookAt(camLook);
   // clip anything right next to the camera (overhanging branches behind tee boxes etc.)
   const pt = camera.aspect < 0.9, putt = state.club === PUTTER && state.mode === 'rest';
-  const near = golfer.cele ? 0.5 : state.overview ? 5 : state.mode === 'flight' ? 6 : putt ? (pt ? 2.5 : 1.2) : (pt ? 4.5 : 3);
+  let near = golfer.cele ? 0.5 : state.overview ? 5 : state.mode === 'flight' ? 6 : putt ? (pt ? 2.5 : 1.2) : (pt ? 4.5 : 3);
+  // ...but never so far that it cuts away the ground at the bottom of the screen (a grey band when the camera drops low behind a
+  // landing or rolling ball): keep the near plane inside the distance to the grass along the bottom edge of the view
+  { const h = camera.position.y - sampleH(camera.position.x, camera.position.z), vf = camera.fov * Math.PI / 360;
+    const fwd = camera.getWorldDirection(new THREE.Vector3()), down = Math.asin(Math.max(-1, Math.min(1, -fwd.y))) + vf;   // the bottom edge's angle below level
+    if (h > 0 && down > 0.02) near = Math.min(near, Math.max(0.1, h / Math.sin(Math.min(down, Math.PI / 2)) * Math.cos(vf) * 0.85)); }
   if (Math.abs(camera.near - near) > 0.01) { camera.near = near; camera.updateProjectionMatrix(); }
   scene.fog.near = state.overview ? 400 : 180; scene.fog.far = state.overview ? 1400 : 650;
 }
