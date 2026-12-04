@@ -2235,17 +2235,13 @@ function sectionPinAt(s) {
 })();
 
 // ---------- close-up grass: a small tiling texture of blades, ~0.5 = no change, made once ----------
-const GRASS_DETAIL = window.__grassDetail || (window.__grassDetail = (() => {
-  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), rnd = mulberry(99);
-  x.fillStyle = 'rgb(112,112,112)'; x.fillRect(0, 0, N, N);
-  for (let i = 0; i < 5200; i++) {         // short blades, drawn on all four sides of the edge so the tile wraps seamlessly
-    const px = rnd() * N, py = rnd() * N, len = 4 + rnd() * 9, ang = -Math.PI / 2 + (rnd() - 0.5) * 0.9, v = rnd() < 0.5 ? 40 + rnd() * 50 | 0 : 170 + rnd() * 85 | 0;
-    x.strokeStyle = `rgba(${v},${v},${v},${0.5 + rnd() * 0.4})`; x.lineWidth = 0.8 + rnd() * 1.2;
-    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { x.beginPath(); x.moveTo(px + ox, py + oy); x.lineTo(px + ox + Math.cos(ang) * len, py + oy + Math.sin(ang) * len); x.stroke(); }
-  }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+const GROUND_TEX = window.__groundTex || (window.__groundTex = (() => {
+  const names = ['fairway', 'rough', 'green', 'fringe', 'tee', 'sand'], tl = new THREE.TextureLoader(), tex = {};
+  // average colour of each photo (measured when the tiles were made), so the photo shades the course without recolouring it
+  const mean = { fairway: [0.3192, 0.4885, 0.1319], rough: [0.3003, 0.4369, 0.1179], green: [0.4798, 0.6224, 0.1968], fringe: [0.4298, 0.5529, 0.1587], tee: [0.386, 0.4901, 0.1761], sand: [0.8713, 0.76, 0.6208] };
+  names.forEach(n => { const t = tl.load(`img/ground/${n}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; tex[n] = t; });
+  return { names, tex, mean };
 })());
-
 // ---------- three.js scene ----------
 const canvas = document.getElementById('c');
 const renderer = RENDERER || (RENDERER = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }));
@@ -2364,6 +2360,9 @@ const weatherFX = (() => {
 const PX = Math.max(3, Math.min(5, Math.floor(4096 / Math.max(NX, NZ))));   // sharper fairway edges; stays within phone texture limits
 let cupSave = null;   // grass under the painted cup, so the cup can move (practice)
 const texCanvas = document.createElement('canvas'); texCanvas.width = NX * PX; texCanvas.height = NZ * PX;
+// which ground photo goes where (img/ground/*.webp): two weight maps, painted with the course; linear filtering blends the edges
+// W1: rough, fairway, green, sand · W2: fringe (and first cut), tee
+const GW1 = new Uint8Array(texCanvas.width * texCanvas.height * 4), GW2 = new Uint8Array(texCanvas.width * texCanvas.height * 4);
 (function paintTexture() {
   const c = texCanvas.getContext('2d'), W = texCanvas.width, Hh = texCanvas.height;
   const img = c.createImageData(W, Hh), d = img.data, rnd = mulberry(7);
@@ -2397,6 +2396,11 @@ const texCanvas = document.createElement('canvas'); texCanvas.width = NX * PX; t
   for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
     const wx = WX0 + x / PX, wz = WZ0 + y / PX;
     const s = TSURF[y * W + x];
+    { const fc0 = COV[(y * W + x) * 4] / 255, cut0 = COV[(y * W + x) * 4 + 1] > 127, o = ((Hh - 1 - y) * W + x) * 4;   // (rows flipped to match the course texture)
+      if (s === S_FAIR) GW1[o + 1] = 255; else if (s === S_GREEN) GW1[o + 2] = 255; else if (s === S_BUNKER) GW1[o + 3] = 255;
+      else if (s === S_FRINGE) GW2[o] = 255; else if (s === S_TEE) GW2[o + 1] = 255;
+      else if (s === S_ROUGH && (cut0 || fc0 > 0.02)) { GW1[o + 1] = fc0 * 255; GW2[o] = (1 - fc0) * 255; }   // first cut: like the collar, blending into the fairway
+      else if (s === S_ROUGH || s === S_DITCH) GW1[o] = 255; }
     let [r, gg, b] = col[s]; const n = (rnd() - 0.5);
     if (PH && (s === S_ROUGH || s === S_DITCH)) { const q = photoAt(wx, wz); if (q) { const o = (y * W + x) * 4; d[o] = q[0] * 0.9 + r * 0.1; d[o + 1] = q[1] * 0.9 + gg * 0.1; d[o + 2] = q[2] * 0.9 + b * 0.1; d[o + 3] = 255; continue; } }
     const fc = COV[(y * W + x) * 4] / 255, cut = COV[(y * W + x) * 4 + 1] > 127;
@@ -2463,19 +2467,31 @@ const tex = new THREE.CanvasTexture(texCanvas); tex.colorSpace = THREE.SRGBColor
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); pos.setY(i, sampleH(x, z)); uv.setXY(i, (x - WX0) / NX, 1 - (z - WZ0) / NZ); }
   geo.computeVertexNormals();
   const tmat = new THREE.MeshLambertMaterial({ map: tex });
+  const wtex = a => { const t = new THREE.DataTexture(a, texCanvas.width, texCanvas.height, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; };
+  const GT = GROUND_TEX;
   // Close up, a tiling pattern of grass blades (two scales, so it never looks like tiles) is multiplied over the painted course,
   // fading out by about 90 m so the distance stays clean. Strength by surface comes from the texture's alpha (see paintTexture).
+  // Close up, real ground photos (one per surface, each tile about a metre, mixed at two sizes so it never looks like tiles)
+  // shade the painted course: the course keeps its colours and stripes, the photo adds the blades, grain and sand. Fades out by ~120 m.
   tmat.onBeforeCompile = sh => {
-    sh.uniforms.detailMap = { value: GRASS_DETAIL };
+    sh.uniforms.gw1 = { value: wtex(GW1) }; sh.uniforms.gw2 = { value: wtex(GW2) };
+    GT.names.forEach(n => { sh.uniforms['g_' + n] = { value: GT.tex[n] }; sh.uniforms['m_' + n] = { value: new THREE.Vector3(...GT.mean[n]) }; });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; varying vec3 vWPos;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D gw1, gw2; varying vec3 vWPos;\n' +
+      GT.names.map(n => `uniform sampler2D g_${n}; uniform vec3 m_${n};`).join('\n') + `
+      vec3 gTile(sampler2D t, vec3 m, float sz) { vec2 p = vWPos.xz; vec2 q = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8);
+        vec3 c = texture2D(t, p / sz).rgb * 0.6 + texture2D(t, q / (sz * 3.1) + 0.37).rgb * 0.4; return clamp(c / m, 0.45, 1.7); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-      { float a = sampledDiffuseColor.a, k = a > 0.99 ? 1.0 : a > 0.972 ? 0.45 : a > 0.95 ? 0.6 : 0.0;
+      { vec4 w1 = texture2D(gw1, vMapUv), w2 = texture2D(gw2, vMapUv);
         float fade = 1.0 - smoothstep(30.0, 120.0, distance(vWPos, cameraPosition));
-        float g = texture2D(detailMap, vWPos.xz / 1.7).r * 0.6 + texture2D(detailMap, vWPos.xz / 6.3 + 0.37).r * 0.4;
-        diffuseColor.rgb *= mix(1.0, 0.25 + g * 1.5, k * fade);
-        diffuseColor.a = 1.0; }`);
+        vec3 d = vec3(1.0); float tot = w1.r + w1.g + w1.b + w1.a + w2.r + w2.g;
+        if (tot > 0.01 && fade > 0.0) {
+          vec3 acc = gTile(g_rough, m_rough, 1.2) * w1.r * 0.95 + gTile(g_fairway, m_fairway, 1.0) * w1.g * 0.8 + gTile(g_green, m_green, 0.8) * w1.b * 0.6
+                   + gTile(g_sand, m_sand, 2.6) * w1.a * 0.7 + gTile(g_fringe, m_fringe, 1.0) * w2.r * 0.75 + gTile(g_tee, m_tee, 2.0) * w2.g * 0.8;
+          float k = w1.r * 0.95 + w1.g * 0.8 + w1.b * 0.6 + w1.a * 0.7 + w2.r * 0.75 + w2.g * 0.8;   // (each surface's strength)
+          d = mix(vec3(1.0), acc / max(k, 0.001), min(1.0, k / max(tot, 0.001)) * fade * min(1.0, tot)); }
+        diffuseColor.rgb *= d; diffuseColor.a = 1.0; }`);
   };
   terrainObj = new THREE.Mesh(geo, tmat); terrainObj.receiveShadow = true; scene.add(terrainObj);
   // surrounding ground to the horizon
