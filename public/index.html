@@ -2456,7 +2456,8 @@ const FLAGSTICK = window.__flagstick || (window.__flagstick = new Promise((res, 
   FLAGSTICK.then(g => {
     hole.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilRef: 1,
       stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-    const inHole = mt => { const m2 = new THREE.MeshLambertMaterial({ color: mt.color.clone().multiplyScalar(/White/.test(mt.name) ? 0.72 : 1),   // (inside the hole is in shade) side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+    const inHole = mt => { const m2 = new THREE.MeshLambertMaterial({ color: mt.color.clone().multiplyScalar(/White/.test(mt.name) ? 0.72 : 1),   /* (inside the hole is in shade) */
+      side: THREE.DoubleSide, depthTest: false, depthWrite: false,
       stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp }); return m2; };
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(o => { if (!o.isMesh) return;
@@ -2863,6 +2864,10 @@ ditches.forEach(dt => {
 function hitsHouse(b) { const h = inHouse(b.x, b.z, 0); return !!h && b.y < h.top && b.y > h.base - 1; }
 // flag: a cloth flag with the hole number, blowing in the live wind (direction from the wind; how far it streams out, how fast it
 // ripples and how it gusts from the wind speed and gusts), hanging limp in calm air
+// Ground overlays (putt arrows, contours, aim ribbon, target ring, the golfer's shadow) are see-through but drawn in the solid pass,
+// before the golfer, flag and cup, and without the depth test: they stay on top of the grass, while the golfer, flag and cup
+// (drawn after them) cover them. (Three.js always draws see-through things last, which put the lines over the golfer.)
+function groundOverlay(mat) { mat.transparent = false; mat.blending = THREE.CustomBlending; mat.blendSrc = THREE.SrcAlphaFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor; mat.depthTest = false; mat.depthWrite = false; return mat; }
 const flag = new THREE.Group();
 const flagCloth = (function () {
   const POLE = 2.3, FW = 0.72, FH = 0.48, SX = 20, SY = 10;
@@ -2872,7 +2877,7 @@ const flagCloth = (function () {
     // the modelled pole (2.13 m, 13 mm): drawn 2.5× as thick and a touch taller so it still reads from a long way off
     const ph = mt => new THREE.MeshPhongMaterial({ color: mt.color, shininess: 60, specular: 0x444444 }), m = new THREE.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(ph) : ph(o.material));
     o.matrixWorld.decompose(m.position, m.quaternion, m.scale); m.scale.x *= 2.5; m.scale.z *= 2.5; m.scale.y *= POLE / 2.13; m.castShadow = true;
-    flag.remove(pole, tip); flag.add(m); }); }).catch(() => {});
+    flag.remove(pole, tip); flag.add(m); }); }).catch(() => {}).finally(() => flag.traverse(o => { o.renderOrder = Math.max(o.renderOrder, 9); }));
   // the cloth texture: flag colour with the hole number; the back face uses a mirrored copy so the number reads the right way round
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 170; const c = cv.getContext('2d');
   c.fillStyle = '#e8b923'; c.fillRect(0, 0, 256, 170); c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(0, 0, 10, 170);   // hem along the pole
@@ -2882,7 +2887,7 @@ const flagCloth = (function () {
   const geo = new THREE.PlaneGeometry(FW, FH, SX, SY), pos = geo.attributes.position, uv = geo.attributes.uv;
   const front = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texF, side: THREE.FrontSide })), back = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texB, side: THREE.BackSide }));
   flag.add(front, back);
-  flag.traverse(o => { if (o.isMesh) o.castShadow = true; }); flag.position.copy(PIN); scene.add(flag); placeCup();
+  flag.traverse(o => { if (o.isMesh) o.castShadow = true; o.renderOrder = Math.max(o.renderOrder, 9); }); flag.position.copy(PIN); scene.add(flag); placeCup();
   let sm = 0, dirS = null;            // smoothed wind strength and direction, so the flag eases into changes
   function tick(t, dt) {
     // wind now: the live speed, breathing up toward the gust speed in irregular puffs
@@ -2991,13 +2996,13 @@ ballMesh.castShadow = true; scene.add(ballMesh);
 const trailGeo = new THREE.BufferGeometry(); const trailPos = new Float32Array(3 * 2000); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3)); trailGeo.setDrawRange(0, 0);
 const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 })); trail.frustumCulled = false; scene.add(trail);
 const aimGeo = new THREE.BufferGeometry(); const aimPos = new Float32Array(3 * 160); aimGeo.setAttribute('position', new THREE.BufferAttribute(aimPos, 3));
-const aimLine = new THREE.Line(aimGeo, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.2, gapSize: 0.8, transparent: true, opacity: 0.95, depthTest: false })); aimLine.renderOrder = 5; aimLine.frustumCulled = false; scene.add(aimLine);
-const ring = new THREE.Mesh(new THREE.RingGeometry(1.45, 2.0, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false })); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 6; scene.add(ring);
+const aimLine = new THREE.Line(aimGeo, groundOverlay(new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.2, gapSize: 0.8, opacity: 0.95 }))); aimLine.renderOrder = 5; aimLine.frustumCulled = false; scene.add(aimLine);
+const ring = new THREE.Mesh(new THREE.RingGeometry(1.45, 2.0, 40), groundOverlay(new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.9, side: THREE.DoubleSide }))); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 6; scene.add(ring);
 // wide dashed ribbon on the ground: easy to see on a phone, widens with distance so it stays visible far out
 const RIB_N = 60, ribPos = new Float32Array(RIB_N * 4 * 3), ribIdx = [];
 for (let q = 0; q < RIB_N; q++) { const o = q * 4; ribIdx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
 const ribGeo = new THREE.BufferGeometry(); ribGeo.setAttribute('position', new THREE.BufferAttribute(ribPos, 3)); ribGeo.setIndex(ribIdx);
-const ribbon = new THREE.Mesh(ribGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthTest: false }));
+const ribbon = new THREE.Mesh(ribGeo, groundOverlay(new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.8, side: THREE.DoubleSide })));
 ribbon.renderOrder = 6; ribbon.frustumCulled = false; scene.add(ribbon);
 
 // ---------- slope arrows on the green (shown when putting) ----------
@@ -3013,9 +3018,9 @@ const slopeArrows = (function () {
     const e = 0.5, gx = (sampleH(x + e, z) - sampleH(x - e, z)) / (2 * e), gz = (sampleH(x, z + e) - sampleH(x, z - e)) / (2 * e);
     pts.push([x, z, gx, gz]);
   }
-  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.7, depthWrite: false, depthTest: false }), pts.length);
+  const mesh = new THREE.InstancedMesh(geo, groundOverlay(new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, opacity: 0.7 })), pts.length);
   const oGeo = geo.clone(); oGeo.scale(1.45, 1, 1.22); oGeo.translate(0, -0.005, 0);
-  const outline = new THREE.InstancedMesh(oGeo, new THREE.MeshBasicMaterial({ color: 0x0b1a0b, side: THREE.DoubleSide, transparent: true, opacity: 0.4, depthWrite: false, depthTest: false }), pts.length);
+  const outline = new THREE.InstancedMesh(oGeo, groundOverlay(new THREE.MeshBasicMaterial({ color: 0x0b1a0b, side: THREE.DoubleSide, opacity: 0.4 })), pts.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
   // K scales every arrow (1 when putting; larger in the fly-over, which circles the green from much farther away)
   const place = K => { pts.forEach(([x, z, gx, gz], i) => {
@@ -3053,7 +3058,7 @@ const contours = (function () {
   // [segments, width play view, width green view, width fly-over, colour, opacity]
   [[thin, 0.05, 0.11, 0.13, 0xffffff, 0.85], [bold, 0.09, 0.2, 0.24, 0xffe14d, 1]].forEach(([arr, wPlay, wTop, wFly, col, op]) => {
     [[wPlay, false], [wTop, true], [wFly, 'fly']].forEach(([w, top]) => {
-      const m = new THREE.Mesh(ribbon(arr, w), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(ribbon(arr, w), groundOverlay(new THREE.MeshBasicMaterial({ color: col, opacity: op, side: THREE.DoubleSide })));
       m.renderOrder = 3; m.frustumCulled = false; m.userData.top = top; g.add(m); }); });
   g.setTop = top => g.children.forEach(m => m.visible = m.userData.top === top); g.setTop(false);
   g.visible = false; scene.add(g); return g;
@@ -3455,7 +3460,7 @@ function updateMeterGrid() {
   $('sweet').style.display = putt ? 'none' : 'block'; $('meterOver').style.opacity = putt ? 0.35 : 1;
   if (putt) for (let ft = 10; ft <= 60; ft += 10) { const d = document.createElement('div'); d.className = 'pgrid'; d.style.bottom = ((M_BOT + ft / 60 * (M_TOP - M_BOT)) * 100) + '%'; d.innerHTML = `<span>${ft} ft</span>`; $('meter').appendChild(d); }
   $('meterHead').textContent = putt ? 'Putt' : 'Swing';
-  if (meter.phase === 0) $('meterTxt').textContent = TOUCH ? (putt ? 'Tap, then set strength' : 'Tap to start') : (putt ? 'Click, then set strength' : 'Click to start');
+  if (meter.phase === 0) $('meterTxt').textContent = TOUCH ? (putt ? (matchMedia('(max-width: 640px)').matches ? 'Tap to putt' : 'Tap, then set strength') : 'Tap to start') : (putt ? 'Click, then set strength' : 'Click to start');
 }
 const toPower = pos => pos <= M_TOP ? Math.max(0.02, (pos - M_BOT) / (M_TOP - M_BOT)) : 1 + 0.15 * (pos - M_TOP) / (M_MAX - M_TOP);
 function meterPress() {
@@ -3502,7 +3507,8 @@ hold($('aimL'), () => aimBy(-AIM_STEP)); hold($('aimR'), () => aimBy(AIM_STEP));
 $('clubUp').onclick = () => clubBy(-1); $('clubDn').onclick = () => clubBy(1);   // + = longer club
 $('swing').addEventListener('pointerdown', e => { e.preventDefault(); meterPress(); }, SIG);
 $('meter').addEventListener('pointerdown', e => { e.preventDefault(); meterPress(); }, SIG);
-function viewLabel() { setBtn('btnView', state.overview ? 'Play view' : (state.club === PUTTER ? 'Green view' : 'Overview'), state.overview ? 'eye' : 'view'); }
+function viewLabel() { const ph = matchMedia('(max-width: 640px)').matches;   /* phones: one word so it fits the button */
+  setBtn('btnView', state.overview ? (ph ? 'Play' : 'Play view') : (state.club === PUTTER ? (ph ? 'Green' : 'Green view') : 'Overview'), state.overview ? 'eye' : 'view'); }
 $('btnView').onclick = () => { if (typeof fly !== 'undefined' && fly.on) stopFly(); state.overview = !state.overview; viewLabel(); camSnap = true; };
 $('btnReset').onclick = resetHole; $('cardBtn').onclick = resetHole;
 const keys = {};
@@ -3632,7 +3638,7 @@ const golfer = (function () {
   const beltM = new THREE.Mesh(hipsGeo, beltMat); grp.add(beltM);
   const shadowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 1, 32, 32, 32);
     gr.addColorStop(0, 'rgba(0,0,0,0.42)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-  const shadowGeo = new THREE.PlaneGeometry(1, 1), shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, depthTest: false }));
+  const shadowGeo = new THREE.PlaneGeometry(1, 1), shadow = new THREE.Mesh(shadowGeo, groundOverlay(new THREE.MeshBasicMaterial({ map: shadowTex })));
   shadow.rotation.x = -Math.PI / 2; grp.add(shadow); shadow.castShadow = false;
   const kneeL = ball(shinM, 0.065 * GB), kneeR = ball(shinM, 0.065 * GB), shL = ball(shirt, 0.062 * GB), shR = ball(shirt, 0.062 * GB), elL = ball(forearm, 0.045 * GB), elR = ball(forearm, 0.045 * GB);
   const footL = new THREE.Mesh(shoeGeo, shoe), footR = new THREE.Mesh(shoeGeo, shoe); grp.add(footL, footR);
