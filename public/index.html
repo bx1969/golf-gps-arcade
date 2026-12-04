@@ -489,7 +489,19 @@
 <script>
 // the course list lives in data/courses.json (the course builder adds to it); initRound waits for it
 const COURSES = [];
-const COURSES_READY = fetch('data/courses.json').then(r => r.json()).then(a => { COURSES.push(...a); }).catch(e => console.error('course list', e));
+const COURSES_READY = fetch('data/courses.json').then(r => r.json()).then(a => { COURSES.push(...a); addCombos(); }).catch(e => console.error('course list', e));
+// at a club with several nines, any two make an 18 (first nine, then second): "id1+id2" entries, not listed on their own but
+// offered when you start one of the nines, and kept in My courses once played
+function addCombos() {
+  const nines = COURSES.filter(c => c.holes === 9 && !c.combo && c.club), clubs = {};
+  nines.forEach(c => (clubs[c.club] = clubs[c.club] || []).push(c));
+  Object.values(clubs).forEach(list => { if (list.length < 2) return;
+    list.forEach(a => list.forEach(b => { if (a === b) return;
+      const tt = a.teeTotals && b.teeTotals ? Object.fromEntries(Object.keys(a.teeTotals).filter(k => b.teeTotals[k]).map(k => [k, a.teeTotals[k] + b.teeTotals[k]])) : null;
+      COURSES.push({ id: a.id + '+' + b.id, combo: [a.id, b.id], label: a.club + ' · ' + a.course + ' / ' + b.course, club: a.club, course: a.course + ' / ' + b.course,
+        holes: 18, par: (a.par || 0) + (b.par || 0), teeTotals: tt, loc: a.loc, lat: a.lat, lon: a.lon, img: a.img, imgOf: a.id, lidar: a.lidar, blurb: a.course + ' then ' + b.course + ' at ' + a.club }); })); });
+}
+const nineOf = id => { const c = COURSES.find(x => x.id === id); return c && c.combo ? c.combo[0] : id; };   // for things kept per nine (weather)
 // shared report store (artifact database). null when the viewer is signed out / not supported
 const dbReady = (async () => { try { return window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { return null; } })();
 const userReady = (async () => { try { return window.claude && window.claude.use ? await window.claude.use('user') : null; } catch (e) { return null; } })();
@@ -1452,13 +1464,20 @@ function liveWeather(id) { const w = WEATHER[id]; return w && w.at && Date.now()
 async function loadCourse(id, holeNum) {
   const c = COURSES.find(c => c.id === id) || COURSES[0];
   document.getElementById('loading').style.display = 'flex'; document.getElementById('loading').textContent = 'Loading ' + c.label + '…';
-  { const sh = pinSheet(c.id); if (sh && sh.type === 'sections' && todaySection(c.id) === undefined) await askSection(c); }   // first round of the day on a section course
-  if (!courseCache[c.id]) { const r = await fetch(c.file); courseCache[c.id] = await r.json(); }
-  await fetchWeather(c.id);
+  { const sh = pinSheet(nineOf(c.id)); if (sh && sh.type === 'sections' && todaySection(nineOf(c.id)) === undefined) await askSection(COURSES.find(x => x.id === nineOf(c.id)) || c); }   // first round of the day on a section course
+  const getC = async x => { if (!courseCache[x.id]) { const r = await fetch(x.file); courseCache[x.id] = await r.json(); } return courseCache[x.id]; };
+  if (c.combo && !courseCache[c.id]) {
+    // an 18 of two nines: the second nine's holes become 10-18, each hole remembering its own nine and number (pins, reports)
+    const [A, B] = await Promise.all(c.combo.map(id => getC(COURSES.find(x => x.id === id))));
+    const tag = (H, nine, add) => Object.assign({}, H, { num: H.num + add, srcId: nine.id, srcNum: H.num, nine: nine.course });
+    courseCache[c.id] = { id: c.id, club: A.club, course: c.course, holes: [...A.holes.map(H => tag(H, A, 0)), ...B.holes.map(H => tag(H, B, 9))],
+      teeTotals: c.teeTotals, lidar: A.lidar, greenFlags: (A.greenFlags || 0) + (B.greenFlags || 0) };
+  } else if (!c.combo) await getC(c);
+  await fetchWeather(nineOf(c.id));
   if (CURRENT) { CURRENT.dispose(); CURRENT = null; }
   COURSE = courseCache[c.id]; HOLES = COURSE.holes; SCORES = RESUME && RESUME.course === c.id ? Object.assign({}, RESUME.scores) : {};
   markPlayed(c.id);
-  document.getElementById('courseSel').value = c.id;
+  { const cs = document.getElementById('courseSel'); if (![...cs.options].some(o => o.value === c.id)) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; cs.appendChild(o); } cs.value = c.id; }
   const sel = document.getElementById('holeSel'); sel.innerHTML = '';
   HOLES.forEach(H => { const o = document.createElement('option'); o.value = H.num; o.textContent = '#' + H.num; sel.appendChild(o); });
   const ts = document.getElementById('teeSel'); ts.innerHTML = teeOptions(null, TEESET); ts.style.display = COURSE.teeTotals ? '' : 'none';
@@ -1504,8 +1523,9 @@ const now = new Date();
 const dateKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const daily = mulberry(hashStr(COURSE.id + '-' + HD.num + '-' + dateKey));
-const dailyWind = mulberry(hashStr(COURSE.id + '-wind-' + dateKey));
+const SRC_ID = HD.srcId || COURSE.id, SRC_NUM = HD.srcNum || HD.num;   // the nine (and its hole number) this hole comes from
+const daily = mulberry(hashStr(SRC_ID + '-' + SRC_NUM + '-' + dateKey));
+const dailyWind = mulberry(hashStr(SRC_ID + '-wind-' + dateKey));
 
 // ---------- height field ----------
 const Z = DEM.z.map(r => r.map(v => DEM.base + v * DEM.step)); const DW = DEM.w, DH = DEM.h;
@@ -1743,7 +1763,7 @@ function pickSpecies(r) { const u = r(); return MIX.find(([, c]) => u < c)[0]; }
 const trees = []; // {x,z,y,type,h,r,cy}
 function distToHoleLine(x, z) { let m = 1e9; for (const [P0, P1] of [...playLine.slice(0, -1).map((p, i) => [p, playLine[i + 1]]), teeShotLine]) { const [ax, az] = P0, [bx, bz] = P1; const dx = bx - ax, dz = bz - az; let t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz); t = Math.max(0, Math.min(1, t)); m = Math.min(m, Math.hypot(ax + t * dx - x, az + t * dz - z)); } return m; }
 (function buildTrees() {
-  const rows = HD.trees.rows, TW = rows[0].length, TH = rows.length, rnd = mulberry(42 + HD.num);
+  const rows = HD.trees.rows, TW = rows[0].length, TH = rows.length, rnd = mulberry(42 + (HD.srcNum || HD.num));
   const [BX0, BY0, BX1, BY1] = HD.trees.bbox;
   for (let cy = 0; cy < TH; cy++) for (let cxi = 0; cxi < TW; cxi++) {
     if (rows[cy][cxi] !== 'T') continue;
@@ -1776,7 +1796,7 @@ function treesNear(x, z) { const out = [], ci = Math.floor(x / TCELL), cj = Math
 
 // ---------- daily conditions ----------
 const dW1 = dailyWind(), dW2 = dailyWind();
-const WX = liveWeather(COURSE.id);               // live reading (< 3 h old) or null
+const WX = liveWeather(SRC_ID);               // live reading (< 3 h old) or null
 const windSpeed = WX ? WX.wind_mph / 2.237 : dW1 * 6.0;                           // m/s
 const windDir = WX ? ((WX.wind_from + 180) % 360) * Math.PI / 180 : dW2 * Math.PI * 2;   // direction wind blows TOWARD (0 = north)
 const windGust = WX && WX.gust_mph > WX.wind_mph ? WX.gust_mph / 2.237 : windSpeed;
@@ -1785,9 +1805,9 @@ const WIND = new THREE.Vector3(Math.sin(windDir) * windSpeed, 0, -Math.cos(windD
 const RHO = WX && WX.pressure_hpa && WX.temp_f != null ? (WX.pressure_hpa * 100) / (287.05 * ((WX.temp_f - 32) * 5 / 9 + 273.15)) : 1.225;
 let PIN;
 // pin sheet for this course and hole (yards from the front of the green, and from the left / right edge facing the green)
-const SHEET = pinSheet(COURSE.id), SEC = SHEET && SHEET.type === 'sections' ? todaySection(COURSE.id) : undefined;
-const SEC_H = SEC != null && SHEET.holes[HD.num] && SHEET.holes[HD.num].sec && SHEET.holes[HD.num].sec[SEC] ? SHEET.holes[HD.num].sec[SEC] : null;
-const SHEET_H = SHEET && SHEET.type !== 'sections' && SHEET.holes[HD.num] && +SHEET.holes[HD.num].on >= 0 && SHEET.holes[HD.num].on !== '' && SHEET.holes[HD.num].on != null ? SHEET.holes[HD.num] : null;
+const SHEET = pinSheet(SRC_ID), SEC = SHEET && SHEET.type === 'sections' ? todaySection(SRC_ID) : undefined;
+const SEC_H = SEC != null && SHEET.holes[SRC_NUM] && SHEET.holes[SRC_NUM].sec && SHEET.holes[SRC_NUM].sec[SEC] ? SHEET.holes[SRC_NUM].sec[SEC] : null;
+const SHEET_H = SHEET && SHEET.type !== 'sections' && SHEET.holes[SRC_NUM] && +SHEET.holes[SRC_NUM].on >= 0 && SHEET.holes[SRC_NUM].on !== '' && SHEET.holes[SRC_NUM].on != null ? SHEET.holes[SRC_NUM] : null;
 let PIN_NOTE = null;
 // Where the sheet's numbers fall on the mapped green. The line of play comes into the green from the last turn of the hole line
 // (the tee on a par 3); "front" and "back" are the green's nearest and farthest points along it. The sheet's depth (when given)
@@ -2941,7 +2961,7 @@ function flagMesh(color) { const g = new THREE.Group(); const pole = new THREE.M
 async function loadReportFlags() {
   rep.flags.clear(); const db = await dbReady; if (!db) return;
   try { const snap = await db.collection('reports').get(); (snap.docs || snap).forEach(d => { const data = d.data ? d.data() : d; (data.items || []).forEach(it => {
-    if (it.course !== COURSE.id || it.hole !== HD.num || it.lat == null || it.status === 'fixed') return; const x = toX(it.lon), z = toZ(it.lat); const f = flagMesh(0xff9f1a); f.position.set(x, sampleH(x, z), z); rep.flags.add(f); }); }); } catch (e) {}
+    if (it.course !== SRC_ID || it.hole !== SRC_NUM || it.lat == null || it.status === 'fixed') return; const x = toX(it.lon), z = toZ(it.lat); const f = flagMesh(0xff9f1a); f.position.set(x, sampleH(x, z), z); rep.flags.add(f); }); }); } catch (e) {}
 }
 function startPick() { if (state.mode !== 'rest' || meter.phase) return; rep.picking = true; $('pickBar').style.display = 'flex'; if (!state.overview) { state.overview = true; viewLabel(); camSnap = true; } loadReportFlags(); }
 function endPick() { rep.picking = false; $('pickBar').style.display = 'none'; }
@@ -2960,7 +2980,7 @@ function openReportDlg() {
 function closeReportDlg() { $('reportDlg').style.display = 'none'; if (rep.marker) { scene.remove(rep.marker); rep.marker = null; } }
 async function sendReport() {
   if (!rep.cat) { $('repMsg').textContent = 'Pick what kind of issue it is.'; return; }
-  const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), course: COURSE.id, hole: HD.num, cat: rep.cat, note: $('repNote').value.trim().slice(0, 500),
+  const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), course: SRC_ID, hole: SRC_NUM, cat: rep.cat, note: $('repNote').value.trim().slice(0, 500),
     lat: rep.spot ? +(LAT0 - rep.spot.z / MZ).toFixed(7) : null, lon: rep.spot ? +(LON0 + rep.spot.x / MX).toFixed(7) : null,
     surf: rep.spot ? (SURF_NAME[surfAt(rep.spot.x, rep.spot.z)] || 'off course') : null, ydsFromTee: rep.spot ? Math.round(Math.hypot(rep.spot.x - teeC[0], rep.spot.z - teeC[1]) * YD) : null, at: new Date().toISOString(), status: 'new' };
   const db = await dbReady, user = await userReady;
@@ -3761,7 +3781,7 @@ updateHoleHeader(); viewLabel();
   if (PIN_NOTE || secs) {
     pl.append('📌 ' + (PIN_NOTE || (SEC == null ? 'Random flags today (no section chosen)' : 'Section ' + SEC + ' isn’t on this hole’s sheet')));
     if (secs) { const b = document.createElement('button'); b.className = 'pinChg'; b.textContent = 'Change';
-      b.onclick = async e => { e.stopPropagation(); const c = COURSES.find(x => x.id === COURSE.id); if (!c) return; await askSection(c); loadHole(HD.num); }; pl.append(b); }
+      b.onclick = async e => { e.stopPropagation(); const c = COURSES.find(x => x.id === SRC_ID); if (!c) return; await askSection(c); loadHole(HD.num); }; pl.append(b); }
     pl.style.display = '';
   } else pl.style.display = 'none'; }
 toast('#' + HD.num + (HD.name ? ' · ' + HD.name : ''), `Par ${HD.par} · ${holeLenYds} yds · ` + (PIN_NOTE ? 'pin sheet' + (WX ? ' · live wind' : '') : WX ? 'live wind' : "today's pin & wind"), 2600);
@@ -3797,7 +3817,7 @@ function renderScorecard() {
 (async function initRound() {
   await COURSES_READY;
   const sel = document.getElementById('holeSel'), csel = document.getElementById('courseSel');
-  COURSES.forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; csel.appendChild(o); });
+  COURSES.filter(c => !c.combo).forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; csel.appendChild(o); });   // (an 18 of two nines joins the list when it's played)
   sel.addEventListener('change', () => { loadHole(+sel.value); sel.blur(); });
   csel.addEventListener('change', () => { loadCourse(csel.value, 1); csel.blur(); });
   // #<course-id>-<hole>  (e.g. #high-meadow-ranch-7); older links #hole-3 open Hearthstone
@@ -3830,7 +3850,7 @@ function renderCards() {
     mine.forEach(c => {
       const d = document.createElement('div'); d.className = 'crow';
       const yds = c.teeTotals ? (c.teeTotals[TEESET] || c.teeTotals.back) : null, cont = ROUND && ROUND.course === c.id;
-      d.innerHTML = `<div class="th"${c.img ? ` style="background-image:url('img/${c.id}.jpg')"` : ''}></div>
+      d.innerHTML = `<div class="th"${c.img ? ` style="background-image:url('img/${c.imgOf || c.id}.jpg')"` : ''}></div>
         <div class="ci"><div class="cn">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div>
         <div class="cm">${esc(c.loc || '')}${c.loc ? ' · ' : ''}${c.holes} holes · Par ${c.par}${yds ? ' · ' + yds.toLocaleString() + ' yds' : ''}</div>
         <div class="lastP">Played ${esc(fmtPlayed(MYC[c.id]))}${cont ? ' · round in progress' : ''}</div></div>
@@ -3847,7 +3867,7 @@ function renderCards() {
     const opts = Array.from({ length: c.holes || 18 }, (_, i) => `<option value="${i + 1}">Hole ${i + 1}</option>`).join('');
     const tees = c.teeTotals ? Object.keys(TEE_NAMES).filter(k => c.teeTotals[k]).map(k => `<option value="${k}"${k === TEESET ? ' selected' : ''}>${TEE_NAMES[k]} tees</option>`).join('') : '';
     const yds = c.teeTotals ? (c.teeTotals[TEESET] || c.teeTotals.back) : null;
-    d.innerHTML = `<div class="img${c.img ? '' : ' none'}"${c.img ? ` style="background-image:url('img/${c.id}.jpg')"` : ''}></div>
+    d.innerHTML = `<div class="img${c.img ? '' : ' none'}"${c.img ? ` style="background-image:url('img/${c.imgOf || c.id}.jpg')"` : ''}></div>
       <div class="body"><div class="nm">${esc(c.club || c.label)}</div>${c.course ? `<div class="cs">${esc(c.course)}</div>` : ''}
       <div class="meta">${esc(c.loc || '')}${c.loc ? ' · ' : ''}${c.holes} holes · Par ${c.par}<span class="yd">${yds ? ' · ' + yds.toLocaleString() + ' yds' : ''}</span></div>
       <div class="lastP">Played ${esc(fmtPlayed(MYC[c.id]))}</div>${c.blurb ? `<div class="blurb">${esc(c.blurb.replace(/\.?$/, '.'))}</div>` : ''}${lidarLine(c)}
@@ -3903,8 +3923,9 @@ async function playFromHome(id, hole) {
   if (!RESUME) {
     REAL = null;
     if (MODE === 'play') {
-      const c = COURSES.find(x => x.id === id), kind = c ? await askRoundKind(c) : 'practice';
-      if (!kind) return;                                                 // closed the question: stay on the home screen
+      const c = COURSES.find(x => x.id === id), pick = c ? await askRoundKind(c) : { kind: 'practice', id }, kind = pick && pick.kind;
+      if (!kind) return;
+      id = pick.id || id;                                                 // a nine, or 18 with another nine                                                 // closed the question: stay on the home screen
       if (kind === 'real') { REAL = { day: todayKey(), at: new Date().toISOString() }; hole = 1; }
     }
   }
@@ -3930,7 +3951,16 @@ function askRoundKind(c) {
       let tsel = null;
       if (c.teeTotals) { const tees = Object.keys(TEE_NAMES).filter(k => c.teeTotals[k]);
         if (tees.length > 1) { tsel = el('select', 'kindTee'); tsel.innerHTML = tees.map(k => `<option value="${k}"${k === (c.teeTotals[TEESET] ? TEESET : 'back') ? ' selected' : ''}>${TEE_NAMES[k]} tees · ${c.teeTotals[k].toLocaleString()} yds</option>`).join(''); } }
-      a.onclick = () => { if (tsel) setTeeSet(tsel.value); close(); fin('practice'); }; b.onclick = () => { if (tsel) setTeeSet(tsel.value); close(); fin('real'); };
+      // at a club with other nines: this nine, or 18 with one of the others after it
+      const combos = COURSES.filter(x => x.combo && x.combo[0] === c.id); let hsel = null;
+      if (combos.length) { hsel = el('select', 'kindTee'); hsel.innerHTML = `<option value="${c.id}">9 holes · ${esc(c.course || c.label)}</option>` +
+        combos.map(x => `<option value="${x.id}">18 holes · ${esc(x.course)}</option>`).join('');
+        const last = (() => { try { return localStorage.getItem('holesPick:' + c.id); } catch (e) { return null; } })(); if (last && [c.id, ...combos.map(x => x.id)].includes(last)) hsel.value = last;
+        const lb = el('label', 'kindTeeL', 'Holes '); lb.append(hsel); box.append(lb);
+        hsel.onchange = () => { const cc = COURSES.find(x => x.id === hsel.value) || c; if (tsel && cc.teeTotals) [...tsel.options].forEach(o => { if (cc.teeTotals[o.value]) o.textContent = `${TEE_NAMES[o.value]} tees · ${cc.teeTotals[o.value].toLocaleString()} yds`; }); }; }
+      if (hsel) hsel.onchange();
+      const pickId = () => { const v = hsel ? hsel.value : c.id; try { localStorage.setItem('holesPick:' + c.id, v); } catch (e) {} return v; };
+      a.onclick = () => { if (tsel) setTeeSet(tsel.value); close(); fin({ kind: 'practice', id: pickId() }); }; b.onclick = () => { if (tsel) setTeeSet(tsel.value); close(); fin({ kind: 'real', id: pickId() }); };
       if (tsel) { const lb = el('label', 'kindTeeL', 'Tees '); lb.append(tsel); box.append(lb); }
       row.append(a, b);
       const act = el('div', 'pinAct'), x = el('button', 'btnS', 'Cancel'); x.onclick = () => { close(); fin(null); }; act.append(x);
@@ -4071,7 +4101,7 @@ function renderReady() {
   if (norm(document.getElementById('findBox').value).trim().length >= 2) { box.innerHTML = ''; return; }
   box.innerHTML = '<h2>Ready to play</h2><div id="findReady" style="display:flex;flex-direction:column;gap:6px"></div>';
   const list = document.getElementById('findReady');
-  COURSES.slice().sort((a, b) => (a.club || a.label).localeCompare(b.club || b.label)).forEach(c => {
+  COURSES.filter(c => !c.combo).sort((a, b) => (a.club || a.label).localeCompare(b.club || b.label)).forEach(c => {
     const d = document.createElement('div'); d.className = 'fr';
     d.innerHTML = `<div class="fi"><div class="fn">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div><div class="ft">${esc(c.loc || '')}${c.loc ? ' · ' : ''}${c.holes} holes · Par ${c.par}${MYC[c.id] ? ' · played ' + esc(fmtPlayed(MYC[c.id])) : ''}</div></div><button class="go">Play</button>`;
     d.querySelector('button').onclick = () => playFromHome(c.id, 1);
