@@ -442,7 +442,7 @@
   <div id="gHaz"></div>
   <div class="gSub" id="gMeas">Tap the course to measure to any spot.</div>
   <div class="gBtns"><button id="gLive" title="Follow your phone's location">🛰 Live GPS</button><button id="gHere">📍 I'm here</button><button id="gUnits">yds / m</button></div>
-  <div class="gBtns"><button id="gTest" title="For testing away from the course: wherever you are becomes this hole's tee, and you move on the hole as you move in real life">🧪 Test: start me on the tee</button></div>
+  <div class="gBtns"><button id="gFlag" title="Put the flag where it really is today">⛳ Move flag</button><button id="gTest" title="For testing away from the course: wherever you are becomes this hole's tee, and you move on the hole as you move in real life">🧪 Test</button></div>
   <div class="gSub" id="gLiveTxt" hidden></div>
   <div id="gPutt" hidden><div class="gSub" id="gPuttTxt"></div><div class="gBtns"><button id="gPuttGo">⛳ Putt</button><button id="gPuttRe">↻ Read again</button></div></div>
 </div>
@@ -3830,6 +3830,15 @@ if (MODE === 'gps') {
     if (L.test && !L.on) gpsLive(true); else { gps.you = null; window.gpsFix(); }
     toast(L.test ? 'Test mode on' : 'Test mode off', L.test ? 'Where you are now is the tee; walk and you move on the hole' : 'Back to your real location', 2200); };
   liveUI(); if (L.on) window.gpsFix();
+  // the flag where it really is today: tap ⛳, then the hole on the green; kept for the rest of the day on this hole
+  const flagKey = 'gpsFlag:' + COURSE.id + '#' + HD.num;
+  const setFlag = (x, z) => { PIN.set(x, sampleH(x, z), z); flag.position.copy(PIN); placeCup(); PIN_NOTE = null; $('pinLine').style.display = 'none'; };
+  try { const f = JSON.parse(localStorage.getItem(flagKey) || 'null'); if (f && f.day === todayKey() && surfAt(f.x, f.z) === S_GREEN) { setFlag(f.x, f.z); gpsDraw(); } } catch (e) {}
+  $('gFlag').onclick = e => { e.stopPropagation(); $('gFlag').classList.add('on'); forceGreen = true; camSnap = true; toast('Tap where the hole is', 'on the green', 1800);
+    pickCb = (x, z) => { $('gFlag').classList.remove('on'); forceGreen = false; camSnap = true;
+      if (surfAt(x, z) !== S_GREEN) { toast('That’s not on the green', 'tap ⛳ and try again', 1600); return; }
+      setFlag(x, z); flagPulse(); try { localStorage.setItem(flagKey, JSON.stringify({ x, z, day: todayKey() })); } catch (e2) {}
+      toast('Flag moved', 'all the numbers and the putt read use it', 1600); gpsDraw(); }; };
   $('gPuttGo').onclick = e => { e.stopPropagation(); gpsPuttGo(); }; $('gPuttRe').onclick = e => { e.stopPropagation(); gpsPuttRead(); };
   $('gHere').onclick = e => { e.stopPropagation(); gps.setting = !gps.setting; $('gHere').classList.toggle('on', gps.setting); if (gps.setting) toast('Tap where you are', 'on the course or the map', 1800); };
   $('gUnits').onclick = e => { e.stopPropagation(); setUnits(UNITS === 'm' ? 'yd' : 'm'); updateHoleHeader(); updateUI(); gpsDraw(); };
