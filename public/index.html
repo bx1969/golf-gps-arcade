@@ -2244,7 +2244,7 @@ const GROUND_TEX = window.__groundTex || (window.__groundTex = (() => {
 })());
 // ---------- three.js scene ----------
 const canvas = document.getElementById('c');
-const renderer = RENDERER || (RENDERER = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }));
+const renderer = RENDERER || (RENDERER = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true }));   // (stencil: the cup is seen through the hole)
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
@@ -2378,8 +2378,10 @@ const GW1 = new Uint8Array(texCanvas.width * texCanvas.height * 4), GW2 = new Ui
   const COV = cc2.getImageData(0, 0, W, Hh).data;
   // hole axis for mowing stripes
   const ax = hole[hole.length - 1][0] - hole[0][0], az = hole[hole.length - 1][1] - hole[0][1], al = Math.hypot(ax, az), ux = ax / al, uz = az / al;
+  // (5, water: the ground under the pond is painted as a damp bank, so where the bank rises above the water surface it reads as
+  // grass, not blue; the water itself is its own surface)
   const col = {
-    0: [74, 112, 52], 1: [104, 158, 70], 2: [112, 176, 84], 3: [104, 160, 72], 4: [222, 205, 160], 5: [52, 92, 120], 6: [96, 150, 66], 7: [70, 98, 46]
+    0: [74, 112, 52], 1: [104, 158, 70], 2: [112, 176, 84], 3: [104, 160, 72], 4: [222, 205, 160], 5: [64, 84, 48], 6: [96, 150, 66], 7: [70, 98, 46]
   };
   // real aerial photo for the rough and everything off the course (playing surfaces keep their mowed look)
   let PH = null;
@@ -2412,7 +2414,7 @@ const GW1 = new Uint8Array(texCanvas.width * texCanvas.height * 4), GW2 = new Ui
       if (fc > 0.02) { const fs = (Math.floor(((wx - hole[0][0]) * -uz + (wz - hole[0][1]) * ux) / 8) & 1) ? 1.10 : 0.92; r = r * (1 - fc) + 104 * fs * fc; gg = gg * (1 - fc) + 158 * fs * fc; b = b * (1 - fc) + 70 * fs * fc; } }
     else if (s === S_ROUGH || s === S_DITCH) { r += n * 22; gg += n * 26; b += n * 12; }
     else if (s === S_BUNKER) { r += n * 14; gg += n * 14; b += n * 12; }
-    else if (s === S_WATER) { r += n * 4; gg += n * 6; b += n * 8; }
+    else if (s === S_WATER) { r += n * 14; gg += n * 16; b += n * 8; }
     // alpha carries the surface for the close-up grass detail (see terrainMesh): 255 grass, 250 green, 245 sand, 235 water
     const o = (y * W + x) * 4; d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = s === S_GREEN ? 250 : s === S_BUNKER ? 245 : s === S_WATER ? 235 : 255;
   }
@@ -2442,12 +2444,28 @@ const GW1 = new Uint8Array(texCanvas.width * texCanvas.height * 4), GW2 = new Ui
 function paintCup() {}   // the cup is a crisp 3D mesh now (see cupGroup), not painted into the 4-5 px/m ground texture
 // the cup: dark hole + white liner rim, lying on the green's slope (drawn ~1.4x regulation size so it reads from the fairway)
 const cupGroup = new THREE.Group();
+// the flagstick and cup model (pole with dark bands and a brass foot; cup liner and soil collar), loaded once
+const FLAGSTICK = window.__flagstick || (window.__flagstick = new Promise((res, rej) => { const l = new THREE.GLTFLoader(); if (THREE.MeshoptDecoder) l.setMeshoptDecoder(THREE.MeshoptDecoder); l.load('models/flagstick.glb', res, undefined, rej); }));
 (function () {
   const off = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.075, 32), new THREE.MeshBasicMaterial({ color: 0x0b0b0b, ...off }));
-  const rim = new THREE.Mesh(new THREE.RingGeometry(0.075, 0.092, 32), new THREE.MeshBasicMaterial({ color: 0xf4f4f0, ...off }));
-  const shade = new THREE.Mesh(new THREE.RingGeometry(0.092, 0.13, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, ...off }));
-  [hole, rim, shade].forEach((m, i) => { m.rotation.x = -Math.PI / 2; m.material.transparent = true; m.material.depthTest = false; m.renderOrder = 8 + (i === 2 ? 0 : i === 0 ? 2 : 1); cupGroup.add(m); });   // above the slope arrows / contours
+  // the hole: a dark disc until the modelled cup (models/flagstick.glb: white liner below a soil collar) arrives; then the disc
+  // becomes a stencil, and the cup is drawn only inside it, so you look down into the hole through the green
+  const K = 1.35;                                                    // a little larger than life (10.8 cm) so it reads from the fairway
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.054 * K, 40), new THREE.MeshBasicMaterial({ color: 0x0b0b0b, ...off }));
+  const shade = new THREE.Mesh(new THREE.RingGeometry(0.054 * K, 0.1, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, ...off }));
+  [hole, shade].forEach((m, i) => { m.rotation.x = -Math.PI / 2; m.material.transparent = i === 1; m.material.depthTest = false; m.renderOrder = 8; cupGroup.add(m); });
+  FLAGSTICK.then(g => {
+    hole.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilRef: 1,
+      stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+    const inHole = mt => { const m2 = new THREE.MeshLambertMaterial({ color: mt.color.clone().multiplyScalar(/White/.test(mt.name) ? 0.72 : 1),   // (inside the hole is in shade) side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp }); return m2; };
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse(o => { if (!o.isMesh) return;
+      const m = new THREE.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(inHole) : inHole(o.material)); o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
+      if (/^Cup/.test(o.name + ' ' + (o.parent && o.parent.name)) || / Cup/.test(' ' + (o.parent && o.parent.name))) { m.position.multiplyScalar(K); m.scale.multiplyScalar(K); m.renderOrder = 9; cupGroup.add(m); }
+      else if (/Pole/.test(o.name + ' ' + (o.parent && o.parent.name))) { m.scale.x *= 2.5; m.scale.z *= 2.5; m.renderOrder = 9.5; m.name = 'poleInCup'; cupGroup.add(m); }   // the pole's foot, seen down in the cup
+    });
+  }).catch(() => {});   // above the slope arrows / contours
   scene.add(cupGroup);
 })();
 function placeCup() {
@@ -2506,12 +2524,41 @@ const tex = new THREE.CanvasTexture(texCanvas); tex.colorSpace = THREE.SRGBColor
   const skg = new THREE.BufferGeometry(); skg.setAttribute('position', new THREE.Float32BufferAttribute(sk, 3)); skg.computeVertexNormals();
   scene.add(new THREE.Mesh(skg, new THREE.MeshLambertMaterial({ color: 0x4a7034, side: THREE.DoubleSide })));
 })();
-// water surfaces
+// water surfaces: ripples that drift with the wind (several small wave trains bending the surface normal), the sky reflected more
+// the flatter you look across it, and a sun glint; stiller water when it's calm
+const WATER_T = { value: 0 };
+// fine ripples from your ripple picture (img/water-normal.webp: the grey height map turned into surface slopes, made seamless)
+const WATER_N = window.__waterN || (window.__waterN = (() => { const t = new THREE.TextureLoader().load('img/water-normal.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; })());
+function waterMat(extra) {
+  const mt = new THREE.MeshPhongMaterial(Object.assign({ color: 0x2f5f78, shininess: 140, specular: 0xbfd6e2 }, extra));
+  mt.onBeforeCompile = sh => {
+    sh.uniforms.wT = WATER_T; sh.uniforms.wN = { value: WATER_N }; sh.uniforms.wWind = { value: new THREE.Vector2(WIND.x, WIND.z) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float wT; uniform vec2 wWind; uniform sampler2D wN; varying vec3 vWP;
+      vec2 wave(vec2 p, vec2 d, float k, float sp, float a) { float ph = dot(p, d) * k - wT * sp; return d * cos(ph) * k * a; }   // slope of one wave train`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float ws = length(wWind); vec2 wd = ws > 0.2 ? wWind / ws : vec2(0.6, 0.8); vec2 wp = vec2(-wd.y, wd.x);
+        float amp = 0.035 + min(ws, 9.0) * 0.01;                     // calm: faint; windy: choppy
+        vec2 p = vWP.xz, g = wave(p, wd, 1.7, 1.9, amp) + wave(p, normalize(wd + wp * 0.6), 2.9, 2.6, amp * 0.6)
+                 + wave(p, normalize(wd - wp * 0.7), 4.3, 3.3, amp * 0.45);
+        g *= 0.6;                                                    // the long waves, softer: the picture carries the fine ripples
+        mat2 rw = mat2(wd.y, -wd.x, wd.x, wd.y);                     // turn the picture so its ripples run across the wind
+        vec2 r1 = texture2D(wN, rw * p / 2.4 - wd * wT * 0.07).xy * 2.0 - 1.0, r2 = texture2D(wN, rw * p / 6.1 + vec2(0.37, 0.61) - wd * wT * 0.035).xy * 2.0 - 1.0;
+        g += (r1 * 0.6 + r2 * 0.4) * (0.35 + min(ws, 9.0) * 0.07);
+        vec3 nW = normalize(vec3(-g.x, 1.0, -g.y)); normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz); }`)
+      .replace('#include <opaque_fragment>', `{ vec3 V = normalize(cameraPosition - vWP); float fr = pow(1.0 - max(dot(normal, normalize((viewMatrix * vec4(V, 0.0)).xyz)), 0.0), 3.0);
+        outgoingLight = mix(outgoingLight, vec3(0.5, 0.64, 0.76), clamp(0.1 + fr * 0.55, 0.0, 0.58)); }   // sky in the water, more at a glancing look
+      #include <opaque_fragment>`);
+  };
+  return mt;
+}
 waters.forEach((p, n) => {
   const sh = new THREE.Shape(p.map(([x, z]) => new THREE.Vector2(x, -z)));
   const geo = new THREE.ShapeGeometry(sh); geo.rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ color: 0x3f6f8f, shininess: 90, specular: 0x99bbcc, transparent: true, opacity: 0.92 }));
-  m.position.y = waterLevels[n]; scene.add(m);
+  const m = new THREE.Mesh(geo, waterMat({ transparent: true, opacity: 0.94 }));
+  m.position.y = waterLevels[n]; m.onBeforeRender = () => { WATER_T.value = performance.now() / 1000; }; scene.add(m);
 });
 // creek / ditch water surface (thin ribbon in the channel bottom)
 ditches.forEach(dt => {
@@ -2519,7 +2566,7 @@ ditches.forEach(dt => {
   B.forEach(([x, z, h], i) => { const q = B[Math.min(B.length - 1, i + 1)], o = B[Math.max(0, i - 1)]; let ux = q[0] - o[0], uz = q[1] - o[1]; const ul = Math.hypot(ux, uz) || 1; const nx = -uz / ul, nz = ux / ul;
     pos.push(x + nx * w, h + 0.12, z + nz * w, x - nx * w, h + 0.12, z - nz * w); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0x3f6f8f, shininess: 90, specular: 0x99bbcc, side: THREE.DoubleSide })));
+  const cm = new THREE.Mesh(g, waterMat({ side: THREE.DoubleSide })); cm.onBeforeRender = () => { WATER_T.value = performance.now() / 1000; }; scene.add(cm);
 });
 // penalty areas: a red stake every ~22 m along the edge (instead of a painted red line)
 (() => {
@@ -2822,6 +2869,11 @@ const flagCloth = (function () {
   const POLE = 2.3, FW = 0.72, FH = 0.48, SX = 20, SY = 10;
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, POLE, 8), new THREE.MeshLambertMaterial({ color: 0xf6f6f2 })); pole.position.y = POLE / 2; flag.add(pole);
   const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), new THREE.MeshLambertMaterial({ color: 0xf6f6f2 })); tip.position.y = POLE; flag.add(tip);
+  FLAGSTICK.then(g => { g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isMesh || !/Pole/.test(o.name + ' ' + (o.parent && o.parent.name))) return;   // (a part with several materials loads as a group of meshes)
+    // the modelled pole (2.13 m, 13 mm): drawn 2.5× as thick and a touch taller so it still reads from a long way off
+    const ph = mt => new THREE.MeshPhongMaterial({ color: mt.color, shininess: 60, specular: 0x444444 }), m = new THREE.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(ph) : ph(o.material));
+    o.matrixWorld.decompose(m.position, m.quaternion, m.scale); m.scale.x *= 2.5; m.scale.z *= 2.5; m.scale.y *= POLE / 2.13; m.castShadow = true;
+    flag.remove(pole, tip); flag.add(m); }); }).catch(() => {});
   // the cloth texture: flag colour with the hole number; the back face uses a mirrored copy so the number reads the right way round
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 170; const c = cv.getContext('2d');
   c.fillStyle = '#e8b923'; c.fillRect(0, 0, 256, 170); c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(0, 0, 10, 170);   // hem along the pole
@@ -2841,6 +2893,7 @@ const flagCloth = (function () {
     sm += (w - sm) * Math.min(1, dt * 2.5);
     if (base > 0.05) { const want = Math.atan2(-WIND.z, WIND.x); if (dirS == null) dirS = want; let d = want - dirS; d = Math.atan2(Math.sin(d), Math.cos(d)); dirS += d * Math.min(1, dt * 1.5); }
     flag.rotation.y = dirS || 0;
+    { const pc = cupGroup.getObjectByName('poleInCup'); if (pc) pc.visible = flag.visible; }   // flag out: no pole in the cup
     const k = Math.min(1, sm / 9);                                  // 0 calm .. 1 a strong breeze (~20 mph)
     const lift = 0.18 + 1.33 * Math.sqrt(k);                       // angle of the cloth from hanging straight down (rad)
     const amp = 0.012 + 0.09 * Math.sqrt(k), freq = 2.2 + 11 * k, waves = 1.1 + 0.9 * k;
@@ -2856,12 +2909,43 @@ const flagCloth = (function () {
   tick(0, 1);
   return { tick };
 })();
+// cart paths in 3D: a concrete ribbon on the ground (the painted line stays underneath for the map views), with expansion joints
+(function cartPaths() {
+  const paths = feats.filter(f => f.k === 'cartpath'); if (!paths.length) return;
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const x = cv.getContext('2d'), r = mulberry(31);
+  x.fillStyle = 'rgb(196,191,178)'; x.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 2600; i++) { const v = 150 + r() * 80 | 0; x.fillStyle = `rgba(${v},${v - 3},${v - 10},${0.25 + r() * 0.35})`; x.fillRect(r() * 128, r() * 256, 1 + r() * 2, 1 + r() * 2); }   // aggregate
+  for (let i = 0; i < 14; i++) { x.fillStyle = `rgba(90,85,75,${0.05 + r() * 0.06})`; x.beginPath(); x.ellipse(r() * 128, r() * 256, 6 + r() * 20, 4 + r() * 14, r() * 3, 0, 7); x.fill(); }   // stains
+  x.fillStyle = 'rgba(70,66,58,0.55)'; x.fillRect(0, 0, 128, 2);                                 // a joint every 3 m
+  const g2 = x.createLinearGradient(0, 0, 128, 0); g2.addColorStop(0, 'rgba(60,58,50,0.35)'); g2.addColorStop(0.06, 'rgba(0,0,0,0)'); g2.addColorStop(0.94, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(60,58,50,0.35)');
+  x.fillStyle = g2; x.fillRect(0, 0, 128, 256);                                                     // worn edges
+  const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const P = [], U = [], I = [], half = 1.2;
+  paths.forEach(f => {
+    const pts = []; for (let i = 0; i + 1 < f.p.length; i++) { const [ax, az] = f.p[i], [bx, bz] = f.p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5));
+      for (let k = 0; k < n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]); }
+    pts.push(f.p[f.p.length - 1]); if (pts.length < 2) return;
+    let along = 0; const base = P.length / 3;
+    pts.forEach(([px, pz], i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+      if (i) along += Math.hypot(px - pts[i - 1][0], pz - pts[i - 1][1]);
+      for (const sd of [-1, 1]) { const qx = px + nx * half * sd, qz = pz + nz * half * sd; P.push(qx, sampleH(qx, qz) + 0.03, qz); U.push(sd < 0 ? 0 : 1, along / 3); }
+      if (i) { const k = base + i * 2; I.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+    });
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m);
+})();
 // tee markers
 (function () {
-  const t = tees.reduce((best, p) => { const c = centroid(p); const d = Math.hypot(c[0], c[1]); return (!best || d < best.d) ? { c, p, d } : best; }, null);
-  const dir = new THREE.Vector2(PIN.x - t.c[0], PIN.z - t.c[1]).normalize();
-  [-1, 1].forEach(sd => { const x = t.c[0] - dir.y * 3 * sd, z = t.c[1] + dir.x * 3 * sd;
-    const mk = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshLambertMaterial({ color: 0xd4a017 })); mk.position.set(x, sampleH(x, z) + 0.1, z); scene.add(mk); });
+  // a pair of painted balls (12.7 cm, like real ones) either side of the tees you chose, a step ahead of where you tee up,
+  // in the usual colours: back blue, middle white, forward red, short gold
+  const c = teeC, aim = playLine[1] || [PIN.x, PIN.z], dir = new THREE.Vector2(aim[0] - c[0], aim[1] - c[1]).normalize();
+  const col = { back: 0x1f5fbf, middle: 0xf2f2f2, forward: 0xc62828, short: 0xe0b020 }[TEESET] || 0x1f5fbf;
+  const geo = new THREE.SphereGeometry(0.0635, 24, 16), mat = new THREE.MeshPhongMaterial({ color: col, shininess: 60, specular: 0x555555 });
+  [-1, 1].forEach(sd => { const x = c[0] - dir.y * 3.2 * sd + dir.x * 1.2, z = c[1] + dir.x * 3.2 * sd + dir.y * 1.2;
+    const mk = new THREE.Mesh(geo, mat); mk.position.set(x, sampleH(x, z) + 0.055, z); mk.castShadow = true; scene.add(mk); });
 })();
 // ball, trail, aim line
 var ballK = 0.5;   // ball size factor (the smaller ball, always)
@@ -3981,6 +4065,7 @@ window.addEventListener('keydown', e => { if (fly.on && !typingNow(e)) stopFly()
 // ---------- camera ----------
 let camSnap = true, forceGreen = false, forceHole = false;   /* forceGreen: practice 'Move flag' shows the top-down green */ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function updateCamera(dt) {
+  if (window.__camLook) { const L = window.__camLook; camera.position.set(...L.pos); camera.lookAt(...L.at); if (camera.near !== 0.05) { camera.near = 0.05; camera.updateProjectionMatrix(); } return; }   // (tests: a fixed view)
   const b = state.ball; let tp, tl;
   let greenTop = false, greenUp = null;
   if (fly.on) { flyCamera(dt); return; }
