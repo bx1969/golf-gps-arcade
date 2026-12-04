@@ -303,6 +303,10 @@
   .gBtns button.on, #pracBar button.on { background: #f2c230; color: #1d2a12; }
   #pracBar { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 78px; gap: 6px; padding: 6px; flex-wrap: wrap; justify-content: center; }
   #gpsLabels { position: fixed; inset: 0; pointer-events: none; z-index: 4; } #gpsLabels div { position: absolute; transform: translate(-50%, -120%); font: 700 12px system-ui; color: #fff; background: rgba(0,0,0,0.55); padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
+  .gBtns[hidden], #gpsPanel button[hidden] { display: none !important; }
+  #aidBox .aidRow { display: flex; gap: 12px; align-items: flex-start; margin: 12px 0; cursor: pointer; } #aidBox .aidRow input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--lime); }
+  #aidBox .aidRow b { display: block; font-size: 16px; color: #f1f4ec; } #aidBox .aidRow small { display: block; font-size: 13.5px; color: #a9bfab; margin-top: 2px; } #aidBox .aidAct { margin-top: 14px; }
+  body.noWind[data-mode="gps"] #windDial, body.noWind[data-mode="gps"] #wind { display: none !important; }
   #bagBox .bagGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; }
   #bagBox label { display: flex; align-items: center; gap: 8px; font-size: 14px; } #bagBox input[type=number] { width: 64px; font: inherit; font-size: 14px; color: #fff; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.25); border-radius: 6px; padding: 3px 5px; -webkit-user-select: text; user-select: text; }
   /* pin sheets */
@@ -411,6 +415,7 @@
   </section>
   <section class="tabPanel" data-panel="settings" role="tabpanel">
   <div class="card pane" id="bagBox"></div>
+  <div class="card pane" id="aidBox"></div>
   <div class="card pane" id="swingBox"></div>
   <div class="card pane" id="lookBox"></div>
   </section>
@@ -1438,6 +1443,21 @@ function snapshotRound() {
 function keepRound() { const r = snapshotRound(); if (r) saveRound(r); else if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 function onHoleFinished() { if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 let UNITS = (() => { try { return localStorage.getItem('units') === 'm' ? 'm' : 'yd'; } catch (e) { return 'yd'; } })();
+// GPS mode aids that some tournaments don't allow: the putt read, green contours / slope arrows, and wind (My Settings → GPS aids)
+const AIDS = (() => { const d = { putt: true, contours: true, wind: true }; try { return Object.assign(d, JSON.parse(localStorage.getItem('gpsAids') || '{}')); } catch (e) { return d; } })();
+function applyAids() { document.body.classList.toggle('noWind', !AIDS.wind); }
+function setAid(k, on) { AIDS[k] = on; try { localStorage.setItem('gpsAids', JSON.stringify(AIDS)); } catch (e) {} applyAids(); renderAids(); if (window.__unitsChanged) window.__unitsChanged(); }
+function renderAids() {
+  const box = document.getElementById('aidBox'); if (!box) return;
+  const row = (k, t, d) => `<label class="aidRow"><input type="checkbox" data-k="${k}"${AIDS[k] ? ' checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`;
+  const all = AIDS.putt || AIDS.contours || AIDS.wind;
+  box.innerHTML = `<h2 class="pt">GPS aids</h2><p class="pd">Some tournaments don't allow these. Turn them off and GPS mode shows plain distances only.</p>` +
+    row('putt', 'Putt read', 'aim, pace and the putt line on the green') + row('contours', 'Green contours', 'slope lines and arrows on the green') + row('wind', 'Wind', 'the wind readout and its effect on “plays like”') +
+    `<div class="aidAct"><button class="btnP" id="aidAll">${all ? 'Tournament: all off' : 'Turn all on'}</button></div>`;
+  box.querySelectorAll('input[data-k]').forEach(i => i.onchange = () => setAid(i.dataset.k, i.checked));
+  box.querySelector('#aidAll').onclick = () => { ['putt', 'contours', 'wind'].forEach(k => AIDS[k] = !all); setAid('putt', !all); };
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { applyAids(); renderAids(); }); else { applyAids(); renderAids(); }
 function setUnits(u) { UNITS = u; try { localStorage.setItem('units', u); } catch (e) {} if (window.__unitsChanged) window.__unitsChanged(); }   // My Settings → My Bag: Yards / Metres
 const du = m => Math.round(UNITS === 'm' ? m : m * 1.0936), UL = () => UNITS === 'm' ? 'm' : 'yds', ULs = () => UNITS === 'm' ? 'm' : 'y';
 // ---------- my bag: which clubs you carry and how far you hit each (yards, full swing) ----------
@@ -2854,7 +2874,7 @@ function updateAim() {
     });
   }
   ribGeo.attributes.position.needsUpdate = true;
-  const vis = state.mode === 'rest' && !state.done; aimLine.visible = false; ring.visible = vis; ribbon.visible = vis;
+  const vis = state.mode === 'rest' && !state.done && MODE !== 'gps'; aimLine.visible = false; ring.visible = vis; ribbon.visible = vis;   // GPS mode draws its own read
 }
 
 // ---------- UI ----------
@@ -2864,7 +2884,7 @@ function updateUI() {
     if (H && putting && !H.auto) { H.prev = H.collapsed(); H.auto = true; H.set(true, false); }
     else if (H && !putting && H.auto) { H.auto = false; H.set(H.prev, false); } }
   if (typeof viewLabel === 'function') viewLabel();
-  const showRead = state.club === PUTTER && !state.done; { const flying = typeof fly !== 'undefined' && fly.on; slopeArrows.setK(flying ? 1.6 : 1); slopeArrows.visible = showRead || flying; } contours.visible = showRead || (typeof fly !== 'undefined' && fly.on); $('slopeKey').style.display = showRead ? 'block' : 'none';
+  const showRead = state.club === PUTTER && !state.done && !(MODE === 'gps' && !AIDS.contours); { const flying = typeof fly !== 'undefined' && fly.on; slopeArrows.setK(flying ? 1.6 : 1); slopeArrows.visible = showRead || flying; } contours.visible = showRead || (typeof fly !== 'undefined' && fly.on); $('slopeKey').style.display = showRead ? 'block' : 'none';
   if (typeof meter !== 'undefined') updateMeterGrid();
   $('stroke').textContent = Math.min(state.stroke, 11);
   { const d0 = distToPin(), onG = surfAt(state.ball.x, state.ball.z) === S_GREEN || d0 < 20;
@@ -3569,7 +3589,7 @@ function startFly() {
 function stopFly() {
   if (!fly.on) return; fly.on = false; $('btnFly').textContent = '✈ Fly over'; $('btnFly').classList.remove('on');
   camera.up.set(0, 1, 0); updateUI();
-  const vis = state.mode === 'rest' && !state.done; ring.visible = vis; ribbon.visible = vis;
+  const vis = state.mode === 'rest' && !state.done && MODE !== 'gps'; ring.visible = vis; ribbon.visible = vis;
 }
 function flyCamera(dt) {
   fly.t += dt; const o = flyOrbit(), w = 2 * Math.PI / 26;      // one lap every 26 s
@@ -3699,7 +3719,7 @@ function frame(t) {
   const cd = camera.position.distanceTo(state.ball); const sc = (camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18)) * ballK; ballMesh.scale.set(sc, sc, sc);
   flagCloth.tick(t / 1000, dt);
   golfer.tick(dt);
-  if (MODE === 'gps') { gpsLabelsTick(); gpsPuttTick(dt); gpsStakesTick(); }
+  if (MODE === 'gps') { gpsLabelsTick(); gpsPuttTick(dt); gpsStakesTick(); gpsReadTick(); }
   flagMarkTick(dt);
   updateCamera(dt); if (window.__camOverride) window.__camOverride(camera, golfer); weatherFX.tick(dt); shadowFollow(ballMesh.position); updateOccluders(); renderer.render(scene, camera); drawMap();
   if (state.mode === 'flight' || state.mode === 'roll') updateUIThrottled(t);
@@ -3731,11 +3751,12 @@ function gpsDraw() {
   $('gF').textContent = du(fb.front); $('gM').textContent = du(tD); $('gB').textContent = du(fb.back); $('gMk').textContent = flagOn ? 'Flag' : 'Middle';
   const dh = sampleH(T[0], T[1]) - sampleH(Y.x, Y.z);
   const gx = T[0] - Y.x, gz = T[1] - Y.z, gl = Math.hypot(gx, gz) || 1, head = -(WIND.x * gx + WIND.z * gz) / gl * 2.237;   // mph into your face (+) or behind (−)
-  const windAdj = tD * (head > 0 ? 0.01 : 0.005) * head, plays = tD + dh + windAdj, club = suggestClub(plays * 1.0936);
+  const windAdj = AIDS.wind ? tD * (head > 0 ? 0.01 : 0.005) * head : 0, plays = tD + dh + windAdj, club = suggestClub(plays * 1.0936);
   const bits = []; if (Math.abs(dh) >= 1) bits.push(`${dh > 0 ? 'uphill' : 'downhill'} ${du(Math.abs(dh))}`); if (Math.abs(windAdj) >= 1) bits.push(`${head > 0 ? 'into' : 'with'} the wind ${du(Math.abs(windAdj))}`);
   $('gPlays').innerHTML = (PIN_NOTE ? '📌 Pin sheet · ' : FLAG_KNOWN ? '📌 Flag set today · ' : '') + `Plays like <b>${du(plays)}</b> ${UL()}${bits.length ? ' (' + bits.join(', ') + ')' : ''} · <b>${club[0]}</b> <span style="opacity:.75">(${du(club[1] / 1.0936)})</span>`;
   // you -> green line and 100/150/200 rings around the middle of the green
-  gLine([[Y.x, Y.z], gMid], 0xffffff, 0.85);
+  const onG = [S_GREEN, S_FRINGE].includes(surfAt(Y.x, Y.z));
+  if (!onG) gLine([[Y.x, Y.z], gMid], 0xffffff, 0.85);   // on the green the read's own aim line is the one that matters
   const unit = UNITS === 'm' ? 1 : 1 / 1.0936;
   [100, 150, 200].forEach(R => { const r = R * unit; if (r > fb.mid + 30) return; const pts = []; for (let k = 0; k <= 128; k++) { const a = k / 128 * Math.PI * 2; pts.push([gMid[0] + Math.cos(a) * r, gMid[1] + Math.sin(a) * r]); }
     gLine(pts, 0xf2c230, 0.75); const ax = Y.x - gMid[0], az = Y.z - gMid[1], al = Math.hypot(ax, az) || 1; gLabel(gMid[0] + ax / al * r, gMid[1] + az / al * r, R); });
@@ -3783,7 +3804,7 @@ function gStakes() {
   });
 }
 function gpsStakesTick() {   // keep the signs readable at any zoom: about the same size on screen
-  if (!gps.stakes) return; gps.stakes.forEach(sp => { if (!sp.parent) return; const d = camera.position.distanceTo(sp.position), w = Math.max(1.4, d * 0.075); sp.scale.set(w, w * 0.375, 1); sp.visible = gps.green || d < 90; });   // from far away they'd cover the green
+  if (!gps.stakes) return; gps.stakes.forEach(sp => { if (!sp.parent) return; const d = camera.position.distanceTo(sp.position), w = Math.max(0.7, d * 0.075); sp.scale.set(w, w * 0.375, 1); sp.visible = gps.green || d < 90; });   // from far away they'd cover the green
 }
 // On (or just off) the green the panel becomes the putt read: big text, the yardages hidden, the hole info folded away
 function gpsGreenMode(Y) {
@@ -3839,8 +3860,10 @@ function gpsPuttRead() {
   if (Y && (sf === S_FRINGE || (sf === S_GREEN && gps.moving))) {   // nearly there: say so instead of a stale read
     box.hidden = false; $('gPuttGo').parentNode.hidden = true;
     $('gPuttTxt').innerHTML = `<div class="pBig">${(Math.hypot(PIN.x - Y.x, PIN.z - Y.z) * 3.281).toFixed(0)} ft to the hole</div><div class="pLine">${sf === S_GREEN ? 'Stand still for the read' : 'Step onto the green for the read'}</div>`; return; }
-  $('gPuttGo').parentNode.hidden = false;
+  $('gPuttGo').parentNode.hidden = !AIDS.putt;
   if (!Y || sf !== S_GREEN) { box.hidden = true; return; }
+  if (!AIDS.putt) {   // putt read off (My Settings → GPS aids): just the distance
+    box.hidden = false; $('gPuttTxt').innerHTML = `<div class="pBig">${(Math.hypot(PIN.x - Y.x, PIN.z - Y.z) * 3.281).toFixed(0)} ft to the hole</div>`; return; }
   const R = gpsRead = readPutt(Y.x, Y.z); if (!R) { box.hidden = true; return; }
   if (box.hidden && !state.overview) { state.overview = true; viewLabel(); camSnap = true; }   // just reached the green: the green from above, for the read
   box.hidden = false;
@@ -3849,16 +3872,35 @@ function gpsPuttRead() {
   const pace = Math.abs(R.pct) < 4 ? 'normal pace' : `<b>${Math.round(Math.abs(R.pct))}% ${R.pct > 0 ? 'firmer' : 'softer'}</b>`;
   const hill = Math.abs(R.dh) >= 0.03 ? `${R.dh > 0 ? '⬆ uphill' : '⬇ downhill'} ${inch(Math.abs(R.dh))} in` : 'flat';
   $('gPuttTxt').innerHTML = `<div class="pBig">${ft(R.D).toFixed(0)} ft putt <small>${hill}</small></div><div class="pLine">${aim}</div><div class="pLine">Hit it like <b>${ft(R.plays).toFixed(0)} ft</b> · ${pace}</div>`;
-  // the read: the aim point beside the cup, the line out to it, and the ball's curving path
-  const y = (x, z) => sampleH(x, z) + 0.03, ax = Math.sin(R.yaw), az = -Math.cos(R.yaw);
-  const aimP = [gps.you.x + ax * R.D, gps.you.z + az * R.D];
-  const mk = (pts, col, op) => { const g2 = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, y(x, z), z)));
-    const l = new THREE.Line(g2, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false })); l.renderOrder = 13; scene.add(l); gpsReadObjs.push(l); };
-  mk([[gps.you.x, gps.you.z], aimP], 0xffffff, 0.55);
-  mk(R.made.path, 0xf2c230, 0.95);
-  const dot = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.08, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, side: THREE.DoubleSide }));
-  dot.rotation.x = -Math.PI / 2; dot.position.set(aimP[0], y(aimP[0], aimP[1]) + 0.01, aimP[1]); dot.renderOrder = 14; scene.add(dot); gpsReadObjs.push(dot);
+  const ax = Math.sin(R.yaw), az = -Math.cos(R.yaw);
+  R.aimP = [gps.you.x + ax * R.D, gps.you.z + az * R.D];
+  gpsReadDraw();
 }
+// the read, drawn thick: a white aim line out to a target beside the cup, and the ball's path in gold. Line widths follow the
+// camera (thin lines vanish from above), so it's redrawn when the view zooms in or out a fair bit.
+function gpsReadDraw() {
+  gpsReadObjs.forEach(o => { scene.remove(o); o.geometry && o.geometry.dispose(); }); gpsReadObjs = [];
+  const R = gpsRead; if (!R || !R.aimP || !gps.you) return;
+  const cd = camera.position.distanceTo(new THREE.Vector3(R.aimP[0], sampleH(R.aimP[0], R.aimP[1]), R.aimP[1])), w = Math.max(0.025, cd * 0.0042);
+  R.drawnAt = cd;
+  const V = ([x, z], up) => new THREE.Vector3(x, sampleH(x, z) + 0.02 + (up || 0), z);
+  const tube = (pts, r, col, op, ord) => {
+    if (pts.length < 2) return; const curve = new THREE.CatmullRomCurve3(pts.map(p => V(p)));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(200, pts.length * 3), r, 8, false), new THREE.MeshBasicMaterial({ color: col, transparent: op < 1, opacity: op, depthTest: false }));
+    m.renderOrder = ord; scene.add(m); gpsReadObjs.push(m); };
+  const flat = (geo, col, op, at, ord) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2; m.position.copy(V(at, 0.005)); m.renderOrder = ord; scene.add(m); gpsReadObjs.push(m); };
+  const Y = [gps.you.x, gps.you.z], A = R.aimP, seg = [];
+  for (let k = 0; k <= 20; k++) seg.push([Y[0] + (A[0] - Y[0]) * k / 20, Y[1] + (A[1] - Y[1]) * k / 20]);
+  tube(seg, w * 0.9, 0xffffff, 0.95, 13);                       // aim line
+  tube(R.made.path, w * 0.8, 0xf2c230, 1, 14);                  // where the ball rolls
+  const tr = Math.max(0.16, w * 4.5);                            // the target: gold disc in a white ring, aim here
+  flat(new THREE.CircleGeometry(tr * 0.62, 32), 0xf2c230, 0.95, A, 15);
+  flat(new THREE.RingGeometry(tr * 0.8, tr, 40), 0xffffff, 1, A, 15);
+}
+function gpsReadTick() { const R = gpsRead; if (!R || !R.aimP || !R.drawnAt) return;
+  const cd = camera.position.distanceTo(new THREE.Vector3(R.aimP[0], sampleH(R.aimP[0], R.aimP[1]), R.aimP[1]));
+  if (cd > R.drawnAt * 1.3 || cd < R.drawnAt / 1.3) gpsReadDraw(); }
 // "Putt": roll a ball along the read (the same simulation, played out in time)
 function gpsPuttGo() {
   if (!gpsRead) return; const R = gpsRead; gpsPuttAnim = { path: R.made.path, i: 0, t: 0, holed: R.made.holed };
