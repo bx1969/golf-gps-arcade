@@ -2576,7 +2576,7 @@ function distToPin() { return Math.hypot(PIN.x - state.ball.x, PIN.z - state.bal
 function pickClub() {
   const d = distToPin() * YD, s = surfAt(state.ball.x, state.ball.z);
   if (s === S_GREEN || (s === S_FRINGE && d < 25)) return PUTTER;
-  const bag = CLUBS.map((c, i) => i).filter(i => i < PUTTER && inBag(CLUBS[i][0]));
+  const bag = CLUBS.map((c, i) => i).filter(i => i < PUTTER && inBag(CLUBS[i][0]) && !(s === S_BUNKER && CLUBS[i][0] === 'Ch'));   // out of a bunker: a wedge, never the chip
   for (let k = bag.length - 1; k >= 0; k--) { const i = bag[k]; if (bagYds(CLUBS[i][0]) + (i < 3 ? 15 : 8) >= d) return i === 0 && s !== S_TEE && bag[k - 1] !== undefined ? bag[k - 1] : i; }
   const off = bag.filter(i => i !== 0); return s === S_TEE || !off.length ? bag[0] : off[0];
 }
@@ -3913,7 +3913,7 @@ if (MODE === 'practice') {
   const liveWind = WIND.clone();
   btn('pWind').textContent = 'Wind: live'; btn('pWind').onclick = e => { e.stopPropagation(); prac.calm = !prac.calm; if (prac.calm) WIND.set(0, 0, 0); else WIND.copy(liveWind); btn('pWind').textContent = prac.calm ? 'Wind: calm' : 'Wind: live'; updateUI(); };
 }
-window.__golf = { gpsHere: (x, z) => { placeBall(x, z); gps.you = state.ball.clone(); gpsDraw(); return gpsRead; }, simPutt: (x, z, yaw, v, c) => simPutt(x, z, yaw, v, c), WIND: () => WIND, CLUBS, holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
+window.__golf = { pickClub: () => pickClub(), gpsHere: (x, z) => { placeBall(x, z); gps.you = state.ball.clone(); gpsDraw(); return gpsRead; }, simPutt: (x, z, yaw, v, c) => simPutt(x, z, yaw, v, c), WIND: () => WIND, CLUBS, holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
 // for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
 window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
