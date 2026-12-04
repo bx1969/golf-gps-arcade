@@ -2624,7 +2624,7 @@ ditches.forEach(dt => {
   // above (the overview, GPS) a flat picture would show edge-on, so there the simple 3D crowns are drawn instead.
   const BB = { liveoak: 1.656, pine: 0.762, slashpine: 0.738, baldcypress: 0.848, magnolia: 1.23, maple: 0.988, sabal: 0.918, washingtonia: 0.4375, willow: 1.031, cedar: 0.824, pecan: 1.156, snag: 0.781 };
   const bbPic = (sp, u) => sp === 'pine' ? (u < 0.6 ? 'pine' : 'slashpine') : sp === 'oak' ? (u < 0.6 ? 'pecan' : 'maple') : sp === 'spruce' || sp === 'cedar' ? 'cedar' : sp === 'cypress' ? 'baldcypress' : sp === 'palm' ? (u < 0.5 ? 'sabal' : 'washingtonia') : sp;
-  const bbList = {};
+  const bbList = {}, topList = {};
   trees.forEach((t, ti) => {
     const sp = t.sp || (t.pine ? 'pine' : 'oak'), conifer = CONIFER.has(sp);
     t.bb = !t.lone;   // every tree but the lone landmarks in play (those stay 3D: you see them up close from all sides)
@@ -2632,7 +2632,12 @@ ditches.forEach(dt => {
       // size: tall narrow trees by height; spreading ones by their crown (the aerial's), so the picture covers no more than the real tree does
       let ww = t.h * BB[k] * (k === 'washingtonia' ? 1.15 : 1); ww = Math.min(ww, t.r * (BB[k] > 0.9 ? 2.1 : 2.6)); const hh = ww / BB[k];
       p.set(t.x, t.y - 0.2, t.z); q.identity(); s.set(ww, hh, 1); m.compose(p, q, s); const v = 0.88 + rnd() * 0.24; c.setRGB(v, v, v);
-      (bbList[k] || (bbList[k] = [])).push([m.clone(), c.clone(), ti]); }
+      (bbList[k] || (bbList[k] = [])).push([m.clone(), c.clone(), ti]);
+      // from high above: the same tree's crown photographed from overhead (img/treetops/*.webp), lying flat at the top of the tree
+      const top = t.y + (CONIFER.has(sp) || sp === "palm" ? t.h * 0.92 : t.cy + t.cv * 0.6), dia = t.r * 2.5;
+      e.set(-Math.PI / 2, 0, rnd() * Math.PI * 2, 'YXZ'); q.setFromEuler(e); p.set(t.x, top, t.z); s.set(dia, dia, 1); m.compose(p, q, s); const v2 = 0.9 + rnd() * 0.2; c.setRGB(v2, v2, v2);
+      (topList[k] || (topList[k] = [])).push([m.clone(), c.clone(), ti]);
+      return; }                      // no 3D tree for these: the pictures cover every view
     const lean = sp === 'cypress' ? 0.18 + rnd() * 0.1 : sp === 'palm' ? (rnd() - 0.5) * 0.25 : (rnd() - 0.5) * (t.pine ? 0.12 : 0.18), leanDir = sp === 'cypress' ? windDirAll + (rnd() - 0.5) * 0.5 : rnd() * Math.PI * 2;
     const lx = Math.cos(leanDir) * lean, lz = Math.sin(leanDir) * lean;     // crown offset per metre of height
     // trunk
@@ -2747,9 +2752,14 @@ ditches.forEach(dt => {
   const split = (geo, mat, list) => { inst(geo, mat, list.filter(x => !trees[x[2]].bb)); inst(geo, mat, list.filter(x => trees[x[2]].bb), farG); };   // trees by the line of play always 3D; the rest 3D only from high up
   split(trunkGeo, trunkMat, trunkI);
   blobGeos.forEach((g, i) => split(g, leafMat, blobs[i]));
-  split(CG, leafCardMat, leafCards); split(CG, needleCardMat, needleCards); split(FG, frondMat, fronds);
-  const bbGeo = new THREE.PlaneGeometry(1, 1); bbGeo.translate(0, 0.5, 0); { const n = bbGeo.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); }   // lit from above, like the leaf cards
   const tl = new THREE.TextureLoader();
+  // leaf and needle clusters for the 3D trees: your foliage photos (img/foliage/leaf0-3, needle0-3), four of each; the tint becomes a light/dark shade
+  const shade = list => list.forEach(x => { const h = {}; x[1].getHSL(h); const v = Math.max(0.7, Math.min(1.2, h.l / 0.25)); x[1].setRGB(v, v, v); });
+  const photoCards = (list, kind) => { shade(list); const parts4 = [[], [], [], []]; list.forEach((x, i) => parts4[(i * 7 + x[2]) % 4].push(x));
+    parts4.forEach((l, j) => { const tx = tl.load(`img/foliage/${kind}${j}.webp`); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+      split(CG, new THREE.MeshLambertMaterial({ map: tx, alphaTest: 0.45, side: THREE.DoubleSide }), l); }); };
+  photoCards(leafCards, 'leaf'); photoCards(needleCards, 'needle'); split(FG, frondMat, fronds);
+  const bbGeo = new THREE.PlaneGeometry(1, 1); bbGeo.translate(0, 0.5, 0); { const n = bbGeo.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); }   // lit from above, like the leaf cards
   Object.entries(bbList).forEach(([k, list]) => {
     const tx = tl.load(`img/trees/${k}.webp`); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     const mt = new THREE.MeshLambertMaterial({ map: tx, alphaTest: 0.45, side: THREE.DoubleSide });
@@ -2762,7 +2772,12 @@ ditches.forEach(dt => {
       gl_Position = projectionMatrix * mvPosition;`); };
     const im = inst(bbGeo, mt, list, bbG); im.frustumCulled = false;
   });
-  // which set to show: pictures at eye level, 3D crowns looking steeply down
+  const topGeo = new THREE.PlaneGeometry(1, 1);
+  Object.entries(topList).forEach(([k, list]) => {
+    const tx = tl.load(`img/treetops/${k}.webp`); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    inst(topGeo, new THREE.MeshLambertMaterial({ map: tx, alphaTest: 0.4, side: THREE.DoubleSide }), list, farG);
+  });
+  // which set to show: side pictures at eye level, overhead crown pictures looking steeply down
   window.__treeLOD = () => { const dir = camera.getWorldDirection(dv), steep = dir.y < -0.62; farG.visible = steep; bbG.visible = !steep; };
 })();
 // houses: one simple identical design (box + hip roof), two instanced meshes for the whole hole
