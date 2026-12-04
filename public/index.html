@@ -2181,10 +2181,12 @@ const weatherFX = (() => {
   }
   if (Math.max(windSpeed, windGust) * 2.237 >= 8) {   // leaves: more the windier it is; they ride the wind (including gusts) and tumble
     const n = Math.max(4, Math.round(0.1 * Math.min(220, 45 + (Math.max(windSpeed, windGust) * 2.237 - 8) * 9))), R = 22;   // 10% of the first version: the odd leaf going by
-    const sh = new THREE.Shape(); sh.moveTo(0, -0.13); sh.quadraticCurveTo(0.09, -0.03, 0, 0.13); sh.quadraticCurveTo(-0.09, -0.03, 0, -0.13);
-    const mesh = new THREE.InstancedMesh(new THREE.ShapeGeometry(sh), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), n);
-    mesh.frustumCulled = false; scene.add(mesh);
-    const cols = [0x6b8e23, 0x8a9a3b, 0xb8862b, 0xa0522d, 0xc9a227, 0x7a5c2e], L = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+    // six leaf pictures (img/leaves/leaf0-5.png: green, olive, amber, rust, gold, brown), one instanced mesh each; leaf i uses picture i % 6
+    const LN = 6, lgeo = new THREE.PlaneGeometry(0.15, 0.27), tl = new THREE.TextureLoader(), meshes = [];
+    for (let k = 0; k < LN; k++) { const cnt = Math.ceil((n - k) / LN); if (cnt <= 0) break; const tx = tl.load(`img/leaves/leaf${k}.png`); tx.colorSpace = THREE.SRGBColorSpace;
+      const mm = new THREE.InstancedMesh(lgeo, new THREE.MeshLambertMaterial({ map: tx, alphaTest: 0.5, side: THREE.DoubleSide }), cnt); mm.frustumCulled = false; scene.add(mm); meshes.push(mm); }
+    const mesh = { set visible(v) { meshes.forEach(mm => mm.visible = v); }, get visible() { return meshes[0].visible; } };
+    const L = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     const centre = () => { const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = 0; d.setLength(10); return camera.position.clone().add(d); };
     const spawn = (lf, anywhere) => {
       const c = centre(), w = WIND.clone(); w.y = 0; const wl = w.length() || 1; w.divideScalar(wl); const side = new THREE.Vector3(-w.z, 0, w.x);
@@ -2192,8 +2194,8 @@ const weatherFX = (() => {
       lf.x = c.x + w.x * a + side.x * b; lf.z = c.z + w.z * a + side.z * b;
     };
     for (let i = 0; i < n; i++) { const lf = { x: 0, z: 0, h: 0.4 + Math.random() * 6, sf: 0.65 + Math.random() * 0.45, ph: Math.random() * 6.3, spin: 2 + Math.random() * 5, s: 1.3 + Math.random() * 0.9 };
-      spawn(lf, true); L.push(lf); mesh.setColorAt(i, new THREE.Color(cols[i % cols.length]).offsetHSL(0, 0, (Math.random() - 0.5) * 0.08)); }
-    mesh.instanceColor.needsUpdate = true;
+      spawn(lf, true); L.push(lf); meshes[i % LN].setColorAt(Math.floor(i / LN), new THREE.Color(1, 1, 1).multiplyScalar(0.9 + Math.random() * 0.2)); }   // a touch lighter or darker each
+    meshes.forEach(mm => mm.instanceColor.needsUpdate = true);
     let time = 0;
     parts.push(dt => {
       time += dt; const ws = WIND.length() * 2.237; mesh.visible = ws >= 6 && !state.overview; if (!mesh.visible) return;
@@ -2205,9 +2207,9 @@ const weatherFX = (() => {
         if (Math.abs(lf.x - c.x) > R * 1.25 || Math.abs(lf.z - c.z) > R * 1.25 || lf.h <= 0.15) { spawn(lf, false); lf.h = 0.5 + Math.random() * 6; }
         p.set(lf.x, sampleH(lf.x, lf.z) + lf.h, lf.z);
         e.set(time * lf.spin + lf.ph, time * lf.spin * 0.7, lf.ph); q.setFromEuler(e); sc.setScalar(lf.s);
-        mesh.setMatrixAt(i, m4.compose(p, q, sc));
+        meshes[i % LN].setMatrixAt(Math.floor(i / LN), m4.compose(p, q, sc));
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      meshes.forEach(mm => mm.instanceMatrix.needsUpdate = true);
     });
   }
   return { tick: dt => { sky(dt); parts.forEach(f => f(dt)); }, rain: RAIN, leaves: parts.length - (RAIN > 0 ? 1 : 0) };
