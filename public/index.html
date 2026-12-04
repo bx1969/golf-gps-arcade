@@ -385,6 +385,9 @@
   .kindPick button { text-align: left; font: inherit; color: #eef4ea; background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.22); border-radius: 12px; padding: 14px; cursor: pointer; }
   .kindPick button:hover { border-color: #c8f531; } .kindPick b { display: block; font-size: 18px; margin-bottom: 4px; color: #f3f1e4; } .kindPick span { font-size: 13.5px; color: #c9d8cb; line-height: 1.45; }
   @media (max-width: 520px) { .kindPick { grid-template-columns: 1fr; } }
+  .kindPick.modePick { grid-template-columns: 1fr; gap: 8px; } .modePick button.on { border-color: #c8f531; background: rgba(200,245,49,0.12); box-shadow: inset 0 0 0 1px #c8f531; }
+  .postChk { display: flex; gap: 10px; align-items: flex-start; margin: -2px 0 4px 14px; padding: 10px 12px; border-left: 3px solid #c8f531; background: rgba(255,255,255,0.04); border-radius: 0 10px 10px 0; cursor: pointer; }
+  .postChk[hidden] { display: none; } .postChk input { width: 22px; height: 22px; flex: none; margin-top: 2px; accent-color: #c8f531; } .postChk b { display: block; color: #f3f1e4; font-size: 15.5px; } .postChk small { display: block; color: #c9d8cb; font-size: 13px; line-height: 1.4; margin-top: 2px; }
   .lbTabs { margin: 4px 0 12px; } .lbTbl { width: 100%; border-collapse: collapse; font-size: 14.5px; }
   .lbTbl th { text-align: left; font-size: 12px; font-weight: 600; color: #a9c3ad; padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,0.15); }
   .lbTbl td { padding: 7px 6px; border-bottom: 1px solid rgba(255,255,255,0.07); } .lbTbl td.sc { font-weight: 800; } .lbTbl tr.me td { background: rgba(200,245,49,0.12); }
@@ -452,7 +455,7 @@
 <canvas id="c"></canvas>
 
 <div id="hud" class="panel">
-  <div class="title"><select id="courseSel" class="clubname" title="Choose course"></select><select id="holeSel" title="Choose hole"></select><select id="teeSel" title="Choose tees"></select><select id="modeSel" title="Mode: Play, Practice or GPS yardages"></select><span id="roundTag" hidden title="Real round: no do-overs, holes in order, post your score at the end">Real round</span><span id="hudMini"></span><button id="hudToggle" title="Collapse / expand hole info" aria-label="Collapse hole info">▴</button></div>
+  <div class="title"><select id="courseSel" class="clubname" title="Choose course"></select><select id="holeSel" title="Choose hole"></select><select id="teeSel" title="Choose tees"></select><select id="modeSel" title="Mode: Play, Practice or GPS yardages"></select><span id="roundTag" hidden title="Posted round: no do-overs, holes in order, post your score at the end">🏆 Posted</span><span id="hudMini"></span><button id="hudToggle" title="Collapse / expand hole info" aria-label="Collapse hole info">▴</button></div>
   <div class="sub"><span id="holeName"></span>Par <span id="parLbl"></span> · <span id="holeLen"></span> <span id="hcpWrap">· Hcp <span id="hcpLbl"></span> </span>· <span id="dateLbl"></span> · Total <span id="totLbl">E</span></div>
   <div class="row" style="margin-top:6px">
     <div><div class="k">Stroke</div><div class="big" id="stroke">1</div></div>
@@ -1413,7 +1416,7 @@ function renderSwingCard() {
 let TEESET = (() => { try { return localStorage.getItem('teeSet') || 'back'; } catch (e) { return 'back'; } })();
 const TEE_NAMES = { back: 'Back', middle: 'Middle', forward: 'Forward', short: 'Short' };
 // ---------- modes & units ----------
-const MODES = { play: 'Play', practice: 'Practice', gps: 'GPS' };
+const MODES = { play: 'Arcade', practice: 'Practice', gps: 'Golf GPS' };
 let MODE = (() => { try { const m = localStorage.getItem('mode'); return MODES[m] ? m : 'play'; } catch (e) { return 'play'; } })();
 function setMode(m) { MODE = m; try { localStorage.setItem('mode', m); } catch (e) {} }
 // ---------- My Courses (courses you've played, newest first) and the Arcade round you left part-way ----------
@@ -4324,9 +4327,8 @@ function renderCards() {
         <div class="ci"><div class="cn">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div>
         <div class="cm">${esc(c.loc || '')}${c.loc ? ' · ' : ''}${c.holes} holes · Par ${c.par}${yds ? ' · ' + yds.toLocaleString() + ' yds' : ''}</div>
         <div class="lastP">Played ${esc(fmtPlayed(MYC[c.id]))}${cont ? ' · round in progress' : ''}</div></div>
-        <button class="btnS lbB" title="Leaderboard">🏆</button><select class="msel" title="Mode">${modeOptions(MODE)}</select><button class="btnP">${cont ? 'Continue' : 'Play'}</button>`;
+        <button class="btnS lbB" title="Leaderboard">🏆</button><button class="btnP">${cont ? 'Continue' : 'Play'}</button>`;
       d.querySelector('.btnP').onclick = () => cont ? resumeRound() : playFromHome(c.id, 1);
-      d.querySelector('.msel').onchange = e => { setMode(e.target.value); renderCards(); };
       d.querySelector('.lbB').onclick = () => showLeaderboard(c.id, 'today');
       box.appendChild(d);
     });
@@ -4344,11 +4346,10 @@ function renderCards() {
       <div class="pinRow"><span class="ps">📌 ${!pinSheet(c.id) ? 'Daily random flags' : PINS[c.id].type === 'sections'
         ? `<b>Green sections ${esc(sheetSections(PINS[c.id]).join(' · '))}</b> · ${todaySection(c.id) === undefined ? 'today’s section not set' : todaySection(c.id) === null ? 'random flags today' : 'Section ' + esc(todaySection(c.id)) + ' today'}`
         : `<b>${esc(PINS[c.id].name || 'Pin sheet')}</b>${PINS[c.id].date ? ' · ' + esc(fmtPinDate(PINS[c.id].date)) : ''} · ${Object.keys(PINS[c.id].holes).length} flags`}</span>${pinSheet(c.id) && PINS[c.id].type === 'sections' ? '<button class="btnS secBtn">Today’s section</button>' : ''}<button class="btnS pinBtn">${pinSheet(c.id) ? 'Edit pin sheet' : 'Upload pin sheet'}</button></div>
-      <div class="picks"><label>Hole<select class="hsel">${opts}</select></label>${c.teeTotals ? `<label>Tees<select class="tsel">${tees}</select></label>` : '<span></span>'}<label>Mode<select class="msel">${modeOptions(MODE)}</select></label></div>
+      <div class="picks"><label>Hole<select class="hsel">${opts}</select></label>${c.teeTotals ? `<label>Tees<select class="tsel">${tees}</select></label>` : '<span></span>'}</div>
       <div class="gap"></div><button class="btnS lbB" style="margin-bottom:10px">🏆 Leaderboard</button><button class="btnP playBtn">Play</button></div>`;
-    const sel = d.querySelector('.hsel'), tsel = d.querySelector('.tsel'), msel = d.querySelector('.msel');
+    const sel = d.querySelector('.hsel'), tsel = d.querySelector('.tsel');
     if (tsel) tsel.onchange = () => { setTeeSet(tsel.value); renderCards(); };
-    msel.onchange = () => { setMode(msel.value); renderCards(); };
     d.querySelector('.playBtn').onclick = () => playFromHome(c.id, +sel.value);
     d.querySelector('.pinBtn').onclick = () => openPinDlg(c);
     d.querySelector('.lbB').onclick = () => showLeaderboard(c.id, 'today');
@@ -4370,7 +4371,7 @@ function renderResume() {
   if (!c) { box.innerHTML = ''; return; }
   const n = c.holes || 18, next = r.done ? r.hole + 1 : r.hole, tp = r.toPar === 0 ? 'E' : (r.toPar > 0 ? '+' : '') + r.toPar;
   const where = next > n ? 'last hole' : `Hole ${next}` + (!r.done && r.stroke > 1 ? ` · shot ${r.stroke}` : '');
-  box.innerHTML = `<div class="resume"><div class="rt"><div class="rh">${r.real ? '🏆 Real round in progress' : 'Round in progress'}</div><div class="rc">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div>
+  box.innerHTML = `<div class="resume"><div class="rt"><div class="rh">${r.real ? '🏆 Posted round in progress' : 'Round in progress'}</div><div class="rc">${esc(c.club || c.label)}${c.course ? ' · ' + esc(c.course) : ''}</div>
     <div class="rs">${where}${r.thru ? ` · ${tp} thru ${r.thru}` : ''} · ${esc(TEE_NAMES[r.tee] || '')} tees · left ${esc(fmtPlayed(r.at))}</div></div>
     <button class="btnP" id="rsGo">Continue round</button><button class="btnS" id="rsEnd">End round</button></div>`;
   document.getElementById('rsGo').onclick = resumeRound;
@@ -4392,9 +4393,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 async function playFromHome(id, hole) {
   if (!RESUME) {
     REAL = null;
-    if (MODE === 'play') {
-      const c = COURSES.find(x => x.id === id), pick = c ? await askRoundKind(c) : { kind: 'practice', id }, kind = pick && pick.kind;
+    {   // which mode (and, for Arcade, posted or not; the tees; which nines)
+      const c = COURSES.find(x => x.id === id), pick = c ? await askRoundKind(c) : { kind: 'practice', id, mode: MODE }, kind = pick && pick.kind;
       if (!kind) return;
+      setMode(pick.mode);
       id = pick.id || id;                                                 // a nine, or 18 with another nine                                                 // closed the question: stay on the home screen
       if (kind === 'real') { REAL = { day: todayKey(), at: new Date().toISOString() }; hole = 1; }
     }
@@ -4413,28 +4415,36 @@ function askRoundKind(c) {
   return new Promise(res => {
     let done = false; const fin = v => { if (!done) { done = true; res(v); } };
     const dlg = dlgOpen((box, el, close) => {
-      box.append(el('h3', '', c.club || c.label), el('p', 'pd2', 'What kind of round?'));
-      const row = el('div', 'kindPick');
-      const a = el('button'); a.innerHTML = '<b>Practice round</b><span>Restart and replay holes as you like, start on any hole. Scores aren’t posted.</span>';
-      const b = el('button'); b.innerHTML = '<b>🏆 Real round</b><span>No do-overs. Play every hole in order from the 1st from the tees above (they can’t change once you start), then post your score to the course leaderboard.</span>';
-      // a real round can't change tees once it starts, so they're chosen here
+      box.append(el('h3', '', c.club || c.label), el('p', 'pd2', 'How do you want to play?'));
+      let mode = MODES[MODE] ? MODE : 'play', posted = (() => { try { return localStorage.getItem('postedPick') === '1'; } catch (e) { return false; } })();
+      const row = el('div', 'kindPick modePick');
+      const opt = (m, title, txt) => { const b = el('button'); b.dataset.m = m; b.innerHTML = `<b>${title}</b><span>${txt}</span>`; b.onclick = () => { mode = m; sync(); }; row.append(b); return b; };
+      opt('play', '🎮 Arcade', 'Play the real course as a video game: swing, wind, slopes and lies.');
+      const post = el('label', 'postChk'); post.innerHTML = `<input type="checkbox"${posted ? ' checked' : ''}><span><b>🏆 Post to the leaderboard</b><small>No do-overs: holes in order from the 1st, tees locked, then post your score. Leave it unticked to restart and replay as you like.</small></span>`;
+      row.append(post); post.querySelector('input').onchange = e => { posted = e.target.checked; sync(); };
+      opt('practice', '🎯 Practice', 'Arcade, but move the ball and the hole anywhere and hit the same shot again and again.');
+      opt('gps', '📍 Golf GPS', 'A real round on the course: the app is your caddie. Yardages, the putt read, and your score and stats.');
+      // the tees are chosen here (a posted round can't change them later)
       let tsel = null;
       if (c.teeTotals) { const tees = Object.keys(TEE_NAMES).filter(k => c.teeTotals[k]);
         if (tees.length > 1) { tsel = el('select', 'kindTee'); tsel.innerHTML = tees.map(k => `<option value="${k}"${k === (c.teeTotals[TEESET] ? TEESET : 'back') ? ' selected' : ''}>${TEE_NAMES[k]} tees · ${c.teeTotals[k].toLocaleString()} yds</option>`).join(''); } }
       // at a club with other nines: this nine, or 18 with one of the others after it
       const combos = COURSES.filter(x => x.combo && x.combo[0] === c.id); let hsel = null;
+      box.append(row);
       if (combos.length) { hsel = el('select', 'kindTee'); hsel.innerHTML = `<option value="${c.id}">9 holes · ${esc(c.course || c.label)}</option>` +
         combos.map(x => `<option value="${x.id}">18 holes · ${esc(x.course)}</option>`).join('');
         const last = (() => { try { return localStorage.getItem('holesPick:' + c.id); } catch (e) { return null; } })(); if (last && [c.id, ...combos.map(x => x.id)].includes(last)) hsel.value = last;
         const lb = el('label', 'kindTeeL', 'Holes '); lb.append(hsel); box.append(lb);
         hsel.onchange = () => { const cc = COURSES.find(x => x.id === hsel.value) || c; if (tsel && cc.teeTotals) [...tsel.options].forEach(o => { if (cc.teeTotals[o.value]) o.textContent = `${TEE_NAMES[o.value]} tees · ${cc.teeTotals[o.value].toLocaleString()} yds`; }); }; }
       if (hsel) hsel.onchange();
-      const pickId = () => { const v = hsel ? hsel.value : c.id; try { localStorage.setItem('holesPick:' + c.id, v); } catch (e) {} return v; };
-      a.onclick = () => { if (tsel) setTeeSet(tsel.value); close(); fin({ kind: 'practice', id: pickId() }); }; b.onclick = () => { if (tsel) setTeeSet(tsel.value); close(); fin({ kind: 'real', id: pickId() }); };
       if (tsel) { const lb = el('label', 'kindTeeL', 'Tees '); lb.append(tsel); box.append(lb); }
-      row.append(a, b);
-      const act = el('div', 'pinAct'), x = el('button', 'btnS', 'Cancel'); x.onclick = () => { close(); fin(null); }; act.append(x);
-      box.append(row, act);
+      const pickId = () => { const v = hsel ? hsel.value : c.id; try { localStorage.setItem('holesPick:' + c.id, v); } catch (e) {} return v; };
+      const act = el('div', 'pinAct'), go = el('button', 'btnP', 'Play'), x = el('button', 'btnS', 'Cancel');
+      const sync = () => { row.querySelectorAll('button[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === mode)); post.hidden = mode !== 'play';
+        go.textContent = mode === 'play' ? (posted ? '🏆 Start posted round' : 'Play arcade') : mode === 'practice' ? 'Practice' : 'Start GPS round'; };
+      go.onclick = () => { if (tsel) setTeeSet(tsel.value); try { localStorage.setItem('postedPick', posted ? '1' : '0'); } catch (e) {} close();
+        fin({ mode, kind: mode === 'play' && posted ? 'real' : 'practice', id: pickId() }); };
+      x.onclick = () => { close(); fin(null); }; act.append(go, x); box.append(act); sync();
     });
     dlg.addEventListener('dismiss', () => fin(null), { once: true });
   });
@@ -4482,14 +4492,14 @@ async function showLeaderboard(id, tab) {
     box.append(el('h3', '', '🏆 ' + (c.club || c.label) + (c.course ? ' · ' + c.course : '')));
     const seg = el('div', 'seg lbTabs'); [['today', 'Today'], ['all', 'All time']].forEach(([k, t]) => { const b = el('button', k === tab ? 'on' : '', t); b.onclick = () => showLeaderboard(id, k); seg.append(b); });
     const body = el('div', '', 'Loading…'), act = el('div', 'pinAct'), x = el('button', 'btnS', 'Close'); x.onclick = close; act.append(x);
-    box.append(seg, el('p', 'pd2', tab === 'today' ? 'Today’s pins and wind are the same for everyone. Real rounds only.' : 'Best real rounds on this course.'), body, act);
+    box.append(seg, el('p', 'pd2', tab === 'today' ? 'Today’s pins and wind are the same for everyone. Posted rounds only.' : 'Best posted rounds on this course.'), body, act);
     try {
       const db = await dbReady, user = await userReady, uid = user ? await user.id() : null; if (!db) throw new Error('offline');
       const snap = await db.collection('leaderboard').where('course', '==', id).limit(1000).get();
       let rows = snap.docs.map(d => d.data()).filter(r => tab !== 'today' || r.day === todayKey());
       rows.sort((a, b) => a.toPar - b.toPar || a.total - b.total || String(a.at).localeCompare(String(b.at)));
       rows = rows.slice(0, 100);
-      if (!rows.length) { body.textContent = tab === 'today' ? 'No rounds posted today yet. Play a real round to get on the board.' : 'No rounds posted yet.'; return; }
+      if (!rows.length) { body.textContent = tab === 'today' ? 'No rounds posted today yet. Play an Arcade round with “Post to the leaderboard” ticked to get on the board.' : 'No rounds posted yet.'; return; }
       body.innerHTML = `<table class="lbTbl"><tr><th>#</th><th>Golfer</th><th>Score</th><th>Strokes</th><th>Tees</th>${tab === 'all' ? '<th>Date</th>' : ''}</tr>` +
         rows.map((r, i) => `<tr class="${r.uid === uid ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td class="sc ${r.toPar < 0 ? 'u' : r.toPar > 0 ? 'o' : ''}">${fmtPar(r.toPar)}</td><td>${r.total}</td><td>${esc(TEE_NAMES[r.tee] || r.tee || '')}</td>${tab === 'all' ? `<td>${esc(fmtPlayed(r.at))}</td>` : ''}</tr>`).join('') + '</table>';
     } catch (e) { body.textContent = 'Can’t load the leaderboard right now.'; }
