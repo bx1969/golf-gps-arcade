@@ -1084,7 +1084,7 @@ function loadGolferGLTF(kind) {
       return g; }); }   // the materials as loaded, before any colours
   return C[file];
 }
-const VISOR_FIT = { y: -0.02, z: 0.07, tilt: 0.1, s: 0.85, yaw: 0 }, CAP_FIT = { y: -0.04, z: -0.035, tilt: 0.12, s: 0.105, yaw: 0 };   // where the visor sits in the hat frame (head centre at the brow line)
+const VISOR_FIT = { y: -0.02, z: 0.07, tilt: 0.1, s: 0.85, yaw: 0 }, NEWSBOY_FIT = { y: 0.015, z: -0.005, tilt: 0.1, s: 0.9, yaw: Math.PI }, CAP_FIT = { y: -0.04, z: -0.035, tilt: 0.12, s: 0.105, yaw: 0 };   // where the visor sits in the hat frame (head centre at the brow line)
 // "My golfer" hat on the model, riding on its head bone (sizes in the built golfer's metres, where the skull's centre to its crown is 0.116)
 function hatOnGolfer(root, LK, frame) {
   const head = frame && root.getObjectByName(frame.bone), HS = LK.headStyle; if (!head) return null;
@@ -1094,15 +1094,16 @@ function hatOnGolfer(root, LK, frame) {
   const sph = new THREE.SphereGeometry(1, 28, 18), band = new THREE.TorusGeometry(1, HS === 'visor' ? 0.1 : 0.22, 8, 30); band.rotateX(Math.PI / 2);
   const G = new THREE.Group(); G.name = 'golferHat'; G.position.copy(frame.center); G.quaternion.copy(frame.quat); G.scale.copy(frame.scale);
   const add = (geo, pos, sc, rx) => { const m = new THREE.Mesh(geo, mat); m.position.set(...pos); m.scale.set(...sc); if (rx) m.rotation.x = rx; m.castShadow = true; m.renderOrder = 9; G.add(m); return m; };
-  if (HS === 'cap' || HS === 'visor') {
+  if (HS === 'cap' || HS === 'visor' || HS === 'gatsby') {
     // modelled hats: models/cap.glb (a golf cap: head opening of radius 1 at y = 0, brim toward +z) and models/visor.glb (metres, band
     // centred, band bottom at 0, brim toward -z); each sits by its FIT in the hat frame (head centre at the brow line)
-    const F = HS === 'cap' ? CAP_FIT : VISOR_FIT, file = 'models/' + HS + '.glb', C = window.__hatGLTF || (window.__hatGLTF = {});
+    // models/newsboy.glb (the gatsby / newsboy cap: metres, band centred, band bottom at 0, brim toward -z, three tweed panels)
+    const F = HS === 'cap' ? CAP_FIT : HS === 'gatsby' ? NEWSBOY_FIT : VISOR_FIT, file = 'models/' + (HS === 'gatsby' ? 'newsboy' : HS) + '.glb', C = window.__hatGLTF || (window.__hatGLTF = {});
     const ld = C[file] || (C[file] = new Promise((res, rej) => { const l = new THREE.GLTFLoader(); if (THREE.MeshoptDecoder) l.setMeshoptDecoder(THREE.MeshoptDecoder); l.load(file, res, undefined, rej); }));
     ld.then(v => { if (G.parent !== head) return; v.scene.traverse(o => { if (!o.isMesh) return;
-      const m = o.clone(); m.material = new THREE.MeshLambertMaterial({ color: col, side: THREE.DoubleSide }); m.castShadow = true; m.renderOrder = 9;   // (keeps the file's own unpacking scale)
+      const tone = /Tweed0/.test(o.material.name) ? 0.89 : /Tweed2/.test(o.material.name) ? 0.63 : 1;   // the newsboy's panels: three tweed shades of your hat colour
+      const m = o.clone(); m.material = new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(tone), side: THREE.DoubleSide }); v.scene.updateMatrixWorld(true); o.matrixWorld.decompose(m.position, m.quaternion, m.scale);   // keep any unpacking scale on a parent node m.castShadow = true; m.renderOrder = 9;   // (keeps the file's own unpacking scale)
       const w = new THREE.Group(); w.add(m); w.rotation.set(F.tilt, F.yaw, 0); w.position.set(0, F.y, F.z); w.scale.setScalar(F.s); G.add(w); }); }).catch(() => {}); }
-  else if (HS === 'gatsby') { add(sph, [0, 0.04, 0.022], [0.124, 0.085, 0.142], 0.16); add(sph, [0, -0.004, 0.142], [0.078, 0.009, 0.055], 0.22); }
   else if (HS === 'beanie') { add(sph, [0, 0.025, -0.004], [0.113, 0.106, 0.119]); add(band, [0, -0.004, 0], [0.104, 0.085, 0.11]); add(sph, [0, 0.138, -0.012], [0.03, 0.03, 0.03]); }
   head.add(G); return G;
 }
@@ -1215,7 +1216,7 @@ function renderLookCard() {
     <div class="lkRow"><canvas id="lkCanvas" width="150" height="230"></canvas><div class="lkGrid">
       ${sel('legs', 'Golfer', [['pants', 'Sweater & trousers'], ['shorts', 'T-shirt & shorts'], ['polo', 'Polo & chinos'], ['woman', 'Woman · zip top & leggings']])}
       ${col('shirt', { shorts: 'Shirt', polo: 'Polo', woman: 'Top', pants: 'Sweater' }[golferKind(L)])}${col('pants', { shorts: 'Shorts', woman: 'Leggings' }[golferKind(L)] || 'Trousers')}${col('shoes', 'Shoes')}${col('skin', 'Skin')}${col('head', { hair: 'Hair', visor: 'Visor', beanie: 'Beanie', gatsby: 'Cap' }[L.headStyle] || 'Cap')}
-      ${sel('headStyle', 'Head', [['cap', 'Cap'], ['visor', 'Visor'], ['gatsby', 'Gatsby cap'], ['beanie', 'Beanie'], ['hair', 'No hat']])}${sel('height', 'Height', hts)}
+      ${sel('headStyle', 'Head', [['cap', 'Cap'], ['visor', 'Visor'], ['gatsby', 'Newsboy cap'], ['beanie', 'Beanie'], ['hair', 'No hat']])}${sel('height', 'Height', hts)}
     </div></div>
     <div class="lkAct">${vid ? '<button class="btnS" id="lkAuto">Use colours from my video</button>' : ''}${lookIsDefault() ? '' : '<button class="btnS" id="lkReset">Default golfer</button>'}<span class="lkNote">Changes show on the next hole you load.</span></div>`;
   const cv = document.getElementById('lkCanvas'); drawLookPreview(cv);
