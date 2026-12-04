@@ -1467,7 +1467,7 @@ function keepRound() { const r = snapshotRound(); if (r) saveRound(r); else if (
 function onHoleFinished() { if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 let UNITS = (() => { try { return localStorage.getItem('units') === 'm' ? 'm' : 'yd'; } catch (e) { return 'yd'; } })();
 // GPS mode aids that some tournaments don't allow: the putt read, green contours / slope arrows, and wind (My Settings → GPS aids)
-const AIDS = (() => { const d = { putt: true, contours: true, wind: true }; try { return Object.assign(d, JSON.parse(localStorage.getItem('gpsAids') || '{}')); } catch (e) { return d; } })();
+const AIDS = (() => { const d = { putt: true, contours: true, wind: true, askScore: true }; /* askScore: open the score sheet after each hole, else go straight on */ try { return Object.assign(d, JSON.parse(localStorage.getItem('gpsAids') || '{}')); } catch (e) { return d; } })();
 function applyAids() { document.body.classList.toggle('noWind', !AIDS.wind); }
 function setAid(k, on) { AIDS[k] = on; try { localStorage.setItem('gpsAids', JSON.stringify(AIDS)); } catch (e) {} applyAids(); renderAids(); if (window.__unitsChanged) window.__unitsChanged(); }
 function renderAids() {
@@ -1476,7 +1476,8 @@ function renderAids() {
   const all = AIDS.putt || AIDS.contours || AIDS.wind;
   box.innerHTML = `<h2 class="pt">GPS aids</h2><p class="pd">Some tournaments don't allow these. Turn them off and GPS mode shows plain distances only.</p>` +
     row('putt', 'Putt read', 'aim, pace and the putt line on the green') + row('contours', 'Green contours', 'slope lines and arrows on the green') + row('wind', 'Wind', 'the wind readout and its effect on “plays like”') +
-    `<div class="aidAct"><button class="btnP" id="aidAll">${all ? 'Tournament: all off' : 'Turn all on'}</button></div>`;
+    `<div class="aidAct"><button class="btnP" id="aidAll">${all ? 'Tournament: all off' : 'Turn all on'}</button></div>` +
+    `<h2 class="pt" style="margin-top:22px">After each hole</h2>` + row('askScore', 'Ask for my score', 'when you walk off the green, the score sheet opens (score, putts, fairway). Off: it goes straight to the next hole');
   box.querySelectorAll('input[data-k]').forEach(i => i.onchange = () => setAid(i.dataset.k, i.checked));
   box.querySelector('#aidAll').onclick = () => { ['putt', 'contours', 'wind'].forEach(k => AIDS[k] = !all); setAid('putt', !all); };
 }
@@ -3911,6 +3912,8 @@ function gpsDraw() {
   gpsPuttRead();
   gpsGreenMode(Y);
   if (gps.you && surfAt(gps.you.x, gps.you.z) === S_TEE) gps.teeSpot = [gps.you.x, gps.you.z];   // where you teed off, for Measure drive
+  // walked off the green (30+ yds from the hole after being on it): the score sheet, or straight on to the next hole
+  if (gps.beenOnGreen && !gps.green && !gps.leftDone && gps.you && Math.hypot(gps.you.x - PIN.x, gps.you.z - PIN.z) * 1.0936 > 30) { gps.leftDone = true; if (gps.onLeaveGreen) gps.onLeaveGreen(); }
   if (gps.onDraw) gps.onDraw();
 }
 // Front and back of the green along the way the hole comes in: a red FRONT stake and a blue BACK stake with signs, so you can tell
@@ -3947,7 +3950,7 @@ function gpsGreenMode(Y) {
   document.body.classList.toggle('gGreen', on);
   if (on) { gps.hudWas = HUD.collapsed(); HUD.auto = true; HUD.set(true, false); if (!state.overview) { state.overview = true; viewLabel(); camSnap = true; } }
   else if (HUD.auto) { HUD.auto = false; HUD.set(gps.hudWas, false); }
-  if (!on && gps.onLeaveGreen) gps.onLeaveGreen();
+  if (on) { gps.beenOnGreen = true; gps.leftDone = false; }
 }
 // ---------- putt read (GPS mode, on the green): the game's own roll physics, run as a separate simulation ----------
 // line: for a given pace, the start direction that rolls into the cup (bisection on which side of the cup the ball passes);
@@ -4129,7 +4132,9 @@ if (MODE === 'gps') {
     $('gDrive').textContent = h && h.drive ? `📏 ${dTxt(h.drive)} · again` : '📏 Measure drive';
   };
   gps.onDraw = scoreUI;
-  gps.onLeaveGreen = () => { const h = recNow(); if (!(h && h.score)) toast('Score this hole?', 'tap 📝 Score', 2200); };
+  gps.onLeaveGreen = () => { const h = recNow(), scored = !!(h && h.score);
+    if (AIDS.askScore && !scored) { openScore(); return; }                 // My Settings → After each hole → Ask for my score
+    if (nextHole && sheet.hidden) { toast('Hole ' + nextHole, scored ? 'on to the next tee' : 'score sheet is off (My Settings)', 1600); setTimeout(() => loadHole(nextHole), 900); } };
   const closeSheet = () => { sheet.hidden = true; sheet.innerHTML = ''; };
   const openScore = () => {
     const h = recNow() || {}; let sc = h.score || par, pu = h.putts != null ? h.putts : 2, fir = h.fir || null;
