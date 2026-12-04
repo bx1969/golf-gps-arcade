@@ -416,6 +416,7 @@
   #hudToggle { border-radius: 50%; width: 30px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center; border-color: rgba(216,178,90,0.45); }
   #hud .k { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; } #toPin { color: var(--goldHi); }
   #hud.collapsed #hudMini { font-size: 15px; } #hud.collapsed #hudMini b { color: var(--goldHi); font-size: 22px; }
+  @media (max-width: 640px) { #hud.collapsed #hudMini { font-size: 12px; overflow: hidden; text-overflow: ellipsis; } #hud.collapsed #hudMini b { font-size: 17px; } }
   /* map + wind */
   #mapWrap { border-radius: 18px; padding: 6px 6px 8px; } #map { border-radius: 12px; }
   #windDial { flex-direction: column; gap: 2px; } #windDialTxt { text-align: center; font-size: 14px; } #windDialTxt small { font-size: 11px; color: #dfe9e1; font-weight: 600; }
@@ -3473,6 +3474,9 @@ function release(acc) {
   const pw = meter.power; let msg;
   if (state.club === PUTTER) msg = Math.round(pw * 60) + ' ft putt'; else if (acc === 0) msg = 'Perfect strike'; else msg = (acc > 0 ? 'Early · ' : 'Late · ') + (state.club === PUTTER ? (acc > 0 ? 'pulled left' : 'pushed right') : (Math.abs(acc) > 0.06 ? (acc > 0 ? 'hook' : 'slice') : (acc > 0 ? 'draw' : 'fade')));
   if (pw > 1.005 && state.club !== PUTTER) msg += ' · overswing ' + Math.round(pw * 100) + '%';
+  if (matchMedia('(max-width: 640px)').matches) {   /* phones: short enough to fit the meter */
+    msg = state.club === PUTTER ? Math.round(pw * 60) + ' ft' : acc === 0 ? 'Perfect' : Math.abs(acc) > 0.06 ? (acc > 0 ? 'Hook' : 'Slice') : (acc > 0 ? 'Draw' : 'Fade');
+    if (pw > 1.005 && state.club !== PUTTER) msg += ' ' + Math.round(pw * 100) + '%'; }
   $('meterTxt').textContent = msg;
   golfer.release(pw, () => { golfer.pending = false; swing(pw, acc); });
   setTimeout(() => { $('meterMark').style.display = 'none'; $('meterFill').style.height = '0%'; if (meter.phase === 0) { $('meterPow').style.display = 'none'; } }, 1600);
@@ -4631,8 +4635,9 @@ function renderScorecard() {
   const hud = document.getElementById('hud'), btn = document.getElementById('hudToggle');
   const set = (c, persist = true) => { hud.classList.toggle('collapsed', c); btn.textContent = c ? '▾' : '▴'; btn.setAttribute('aria-label', c ? 'Expand hole info' : 'Collapse hole info'); if (persist) try { localStorage.setItem('hud-collapsed', c ? '1' : '0'); } catch (e) {} };
   window.HUD = { auto: false, prev: false, set, collapsed: () => hud.classList.contains('collapsed') };
-  let start = false; try { start = localStorage.getItem('hud-collapsed') === '1'; } catch (e) {}
-  set(start); btn.addEventListener('click', e => { e.stopPropagation(); window.HUD.auto = false; set(!hud.classList.contains('collapsed')); });
+  // starts minimised on phones, open on bigger screens, until the player taps the arrow (that choice is remembered)
+  let start = matchMedia('(max-width: 640px)').matches; try { const v = localStorage.getItem('hud-min'); if (v) start = v === '1'; } catch (e) {}
+  set(start, false); btn.addEventListener('click', e => { e.stopPropagation(); window.HUD.auto = false; const c = !hud.classList.contains('collapsed'); set(c); try { localStorage.setItem('hud-min', c ? '1' : '0'); } catch (e) {} });
 })();
 (async function initRound() {
   await COURSES_READY;
