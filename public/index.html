@@ -2494,20 +2494,26 @@ const tex = new THREE.CanvasTexture(texCanvas); tex.colorSpace = THREE.SRGBColor
 // water surfaces: ripples that drift with the wind (several small wave trains bending the surface normal), the sky reflected more
 // the flatter you look across it, and a sun glint; stiller water when it's calm
 const WATER_T = { value: 0 };
+// fine ripples from your ripple picture (img/water-normal.webp: the grey height map turned into surface slopes, made seamless)
+const WATER_N = window.__waterN || (window.__waterN = (() => { const t = new THREE.TextureLoader().load('img/water-normal.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; })());
 function waterMat(extra) {
   const mt = new THREE.MeshPhongMaterial(Object.assign({ color: 0x2f5f78, shininess: 140, specular: 0xbfd6e2 }, extra));
   mt.onBeforeCompile = sh => {
-    sh.uniforms.wT = WATER_T; sh.uniforms.wWind = { value: new THREE.Vector2(WIND.x, WIND.z) };
+    sh.uniforms.wT = WATER_T; sh.uniforms.wN = { value: WATER_N }; sh.uniforms.wWind = { value: new THREE.Vector2(WIND.x, WIND.z) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float wT; uniform vec2 wWind; varying vec3 vWP;
+      uniform float wT; uniform vec2 wWind; uniform sampler2D wN; varying vec3 vWP;
       vec2 wave(vec2 p, vec2 d, float k, float sp, float a) { float ph = dot(p, d) * k - wT * sp; return d * cos(ph) * k * a; }   // slope of one wave train`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float ws = length(wWind); vec2 wd = ws > 0.2 ? wWind / ws : vec2(0.6, 0.8); vec2 wp = vec2(-wd.y, wd.x);
         float amp = 0.035 + min(ws, 9.0) * 0.01;                     // calm: faint; windy: choppy
         vec2 p = vWP.xz, g = wave(p, wd, 1.7, 1.9, amp) + wave(p, normalize(wd + wp * 0.6), 2.9, 2.6, amp * 0.6)
-                 + wave(p, normalize(wd - wp * 0.7), 4.3, 3.3, amp * 0.45) + wave(p, wp, 7.1, 4.0, amp * 0.25) + wave(p, normalize(wd * 0.3 + wp), 11.0, 5.2, amp * 0.15);
+                 + wave(p, normalize(wd - wp * 0.7), 4.3, 3.3, amp * 0.45);
+        g *= 0.6;                                                    // the long waves, softer: the picture carries the fine ripples
+        mat2 rw = mat2(wd.y, -wd.x, wd.x, wd.y);                     // turn the picture so its ripples run across the wind
+        vec2 r1 = texture2D(wN, rw * p / 2.4 - wd * wT * 0.07).xy * 2.0 - 1.0, r2 = texture2D(wN, rw * p / 6.1 + vec2(0.37, 0.61) - wd * wT * 0.035).xy * 2.0 - 1.0;
+        g += (r1 * 0.6 + r2 * 0.4) * (0.35 + min(ws, 9.0) * 0.07);
         vec3 nW = normalize(vec3(-g.x, 1.0, -g.y)); normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz); }`)
       .replace('#include <opaque_fragment>', `{ vec3 V = normalize(cameraPosition - vWP); float fr = pow(1.0 - max(dot(normal, normalize((viewMatrix * vec4(V, 0.0)).xyz)), 0.0), 3.0);
         outgoingLight = mix(outgoingLight, vec3(0.5, 0.64, 0.76), clamp(0.1 + fr * 0.55, 0.0, 0.58)); }   // sky in the water, more at a glancing look
