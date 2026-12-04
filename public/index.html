@@ -15,6 +15,7 @@
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-functions-compat.js"></script>
 <script src="firebase-shim.js"></script>
+<script src="pinfinder.js"></script>   <!-- GPS mode: find the flag with the camera and compass -->
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; -webkit-user-select: none; user-select: none; }
@@ -437,11 +438,14 @@
 </div>
 
 <div id="gpsPanel" class="panel">
-  <div class="gRow"><div class="gCell"><div class="k">Front</div><div class="v" id="gF">—</div></div><div class="gCell mid"><div class="k">Middle</div><div class="v" id="gM">—</div></div><div class="gCell"><div class="k">Back</div><div class="v" id="gB">—</div></div></div>
+  <div class="gRow"><div class="gCell"><div class="k" style="color:#ff6b6b">Front</div><div class="v" id="gF">—</div></div><div class="gCell mid"><div class="k" id="gMk">Middle</div><div class="v" id="gM">—</div></div><div class="gCell"><div class="k" style="color:#6fb3ff">Back</div><div class="v" id="gB">—</div></div></div>
   <div class="gSub" id="gPlays"></div>
   <div id="gHaz"></div>
   <div class="gSub" id="gMeas">Tap the course to measure to any spot.</div>
-  <div class="gBtns"><button id="gHere">📍 I'm here</button><button id="gUnits">yds / m</button></div>
+  <div class="gBtns"><button id="gLive" title="Follow your phone's location">🛰 Live GPS</button><button id="gHere">📍 I'm here</button><button id="gUnits">yds / m</button></div>
+  <div class="gBtns"><button id="gFind" title="On the green: point the camera at the flagstick and it puts the hole there">📷 Find flag</button><button id="gFlag" title="Put the flag where it really is today">⛳ Move flag</button><button id="gTest" title="For testing away from the course: wherever you are becomes this hole's tee, and you move on the hole as you move in real life">🧪 Test</button></div>
+  <div class="gSub" id="gLiveTxt" hidden></div>
+  <div id="gPutt" hidden><div class="gSub" id="gPuttTxt"></div><div class="gBtns"><button id="gPuttGo">⛳ Putt</button><button id="gPuttRe">↻ Read again</button></div></div>
 </div>
 <div id="pracBar" class="panel"><button id="pFlag">⛳ Move flag</button><button id="pDrop">● Drop ball</button><button id="pAgain">↺ Again</button><button id="pWind">Wind: live</button></div>
 <div id="gpsLabels"></div>
@@ -489,6 +493,30 @@
 <script>
 // the course list lives in data/courses.json (the course builder adds to it); initRound waits for it
 const COURSES = [];
+// live GPS (GPS mode): one watcher for the whole session; each hole reads the latest fix through window.gpsFix
+const GPSL = window.GPSL = { on: false, test: (() => { try { return localStorage.getItem('gpsTest') === '1'; } catch (e) { return false; } })(), fix: null, watch: null, anchor: null, err: '' };
+// a phone fix wanders by several metres; while you stand still, average the recent fixes (the precise ones count most), which settles
+// to a steadier, tighter spot. Walking (a fix well outside the current spread) starts a fresh average.
+GPSL.hist = [];
+function gpsAddFix(lat, lon, acc, t) {
+  if (acc > 60) return;                                                    // too rough to use at all
+  const H = GPSL.hist, m = 111320, cl = Math.cos(lat * Math.PI / 180);
+  if (GPSL.fix) { const d = Math.hypot((lat - GPSL.fix.lat) * m, (lon - GPSL.fix.lon) * m * cl); if (d > Math.max(4, 1.5 * Math.min(acc, GPSL.fix.rawAcc || acc))) H.length = 0; }
+  H.push({ lat, lon, acc, t }); while (H.length > 30 || (H.length && t - H[0].t > 45000)) H.shift();
+  let w = 0, la = 0, lo = 0; H.forEach(f => { const k = 1 / (f.acc * f.acc); w += k; la += f.lat * k; lo += f.lon * k; });
+  const best = Math.min(...H.map(f => f.acc)), avgAcc = Math.max(best / Math.sqrt(H.length), Math.min(2, best));
+  GPSL.fix = { lat: la / w, lon: lo / w, acc: avgAcc, rawAcc: acc, n: H.length };
+}
+function gpsLive(on) {
+  if (on && !navigator.geolocation) { GPSL.err = 'This browser has no GPS'; GPSL.on = true; window.gpsFix && window.gpsFix(); return; }
+  GPSL.on = on; GPSL.err = ''; GPSL.anchor = null;
+  if (on && GPSL.watch == null) GPSL.watch = navigator.geolocation.watchPosition(
+    p => { gpsAddFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy || 50, p.timestamp || Date.now()); GPSL.err = ''; window.gpsFix && window.gpsFix(); },
+    e => { GPSL.err = e.code === 1 ? 'Location permission is off for this site' : 'No GPS fix yet (' + (e.message || 'timeout') + ')'; window.gpsFix && window.gpsFix(); },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+  if (!on && GPSL.watch != null) { navigator.geolocation.clearWatch(GPSL.watch); GPSL.watch = null; GPSL.fix = null; }
+  window.gpsFix && window.gpsFix();
+}
 const COURSES_READY = fetch('data/courses.json').then(r => r.json()).then(a => { COURSES.push(...a); addCombos(); }).catch(e => console.error('course list', e));
 // at a club with several nines, any two make an 18 (first nine, then second): "id1+id2" entries, not listed on their own but
 // offered when you start one of the nines, and kept in My courses once played
@@ -1504,6 +1532,7 @@ function loadHole(num) {
 <script>
 function playHole(HD) {
 'use strict';
+window.gpsFix = null;   // the last hole's live-GPS hook (GPS mode sets a new one below)
 const AC = new AbortController(), SIG = { signal: AC.signal }; let alive = true;
 const DEM = HD.dem, GREEN1M = HD.green;
 // ---------- geo helpers ----------
@@ -1808,7 +1837,7 @@ let PIN;
 const SHEET = pinSheet(SRC_ID), SEC = SHEET && SHEET.type === 'sections' ? todaySection(SRC_ID) : undefined;
 const SEC_H = SEC != null && SHEET.holes[SRC_NUM] && SHEET.holes[SRC_NUM].sec && SHEET.holes[SRC_NUM].sec[SEC] ? SHEET.holes[SRC_NUM].sec[SEC] : null;
 const SHEET_H = SHEET && SHEET.type !== 'sections' && SHEET.holes[SRC_NUM] && +SHEET.holes[SRC_NUM].on >= 0 && SHEET.holes[SRC_NUM].on !== '' && SHEET.holes[SRC_NUM].on != null ? SHEET.holes[SRC_NUM] : null;
-let PIN_NOTE = null;
+let PIN_NOTE = null, FLAG_KNOWN = false;   // FLAG_KNOWN: GPS mode, the flag was found by camera or moved by hand today
 // Where the sheet's numbers fall on the mapped green. The line of play comes into the green from the last turn of the hole line
 // (the tee on a par 3); "front" and "back" are the green's nearest and farthest points along it. The sheet's depth (when given)
 // stretches its numbers to the mapped green, so a pin a third of the way back stays a third of the way back; the side distance is
@@ -3477,7 +3506,7 @@ const golfer = (function () {
     } else if (state.mode === 'rest') { G.phase = 0; G.place(); }   // address while the meter runs
     G.power = meter.phase ? Math.max(0.05, (meter.pos - M_BOT) / (M_TOP - M_BOT)) : G.power;
     if (G.cele) { G.cele.t += dt; grp.visible = true; if (!useModel() || !M.celebrate(G.cele.t, Math.min(3, G.cele.from), G.cele.club, G.cele.kind, G.cele.fit)) { G.cele = null; M.ballInHand = null; } else return; }
-    grp.visible = !state.done || G.anim;
+    grp.visible = (!state.done || G.anim) && MODE !== 'gps';   // GPS mode is a rangefinder: no arcade golfer
     shadow.material.opacity = SHADOW_AT && grp.position.distanceTo(SHADOW_AT) < 16 ? 0.45 : 1;
     if (grp.visible) {
       if (useModel()) M.draw(G.phase, G.anim ? G.anim.club : state.club, G.anim ? G.anim.part : null, G.anim ? G.anim.power : G.power);
@@ -3645,7 +3674,7 @@ function frame(t) {
   const cd = camera.position.distanceTo(state.ball); const sc = (camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18)) * ballK; ballMesh.scale.set(sc, sc, sc);
   flagCloth.tick(t / 1000, dt);
   golfer.tick(dt);
-  if (MODE === 'gps') gpsLabelsTick();
+  if (MODE === 'gps') { gpsLabelsTick(); gpsPuttTick(dt); }
   flagMarkTick(dt);
   updateCamera(dt); if (window.__camOverride) window.__camOverride(camera, golfer); weatherFX.tick(dt); shadowFollow(ballMesh.position); updateOccluders(); renderer.render(scene, camera); drawMap();
   if (state.mode === 'flight' || state.mode === 'roll') updateUIThrottled(t);
@@ -3672,12 +3701,14 @@ function gLabel(x, z, txt) { const d = document.createElement('div'); d.textCont
 function gpsDraw() {
   gClear(); if (MODE !== 'gps') return;
   const Y = gps.you || state.ball, fb = lineThroughGreen(Y.x, Y.z);   // until 'I'm here' is set, measure from the chosen tee
-  $('gF').textContent = du(fb.front); $('gM').textContent = du(fb.mid); $('gB').textContent = du(fb.back);
-  const dh = sampleH(gMid[0], gMid[1]) - sampleH(Y.x, Y.z);
-  const gx = gMid[0] - Y.x, gz = gMid[1] - Y.z, gl = Math.hypot(gx, gz) || 1, head = -(WIND.x * gx + WIND.z * gz) / gl * 2.237;   // mph into your face (+) or behind (−)
-  const windAdj = fb.mid * (head > 0 ? 0.01 : 0.005) * head, plays = fb.mid + dh + windAdj, club = suggestClub(plays * 1.0936);
+  // when the flag's real spot is known (pin sheet, camera, or moved by hand) the big middle number is the flag; front and back stay
+  const flagOn = !!(PIN_NOTE || FLAG_KNOWN), T = flagOn ? [PIN.x, PIN.z] : gMid, tD = flagOn ? Math.hypot(PIN.x - Y.x, PIN.z - Y.z) : fb.mid;
+  $('gF').textContent = du(fb.front); $('gM').textContent = du(tD); $('gB').textContent = du(fb.back); $('gMk').textContent = flagOn ? 'Flag' : 'Middle';
+  const dh = sampleH(T[0], T[1]) - sampleH(Y.x, Y.z);
+  const gx = T[0] - Y.x, gz = T[1] - Y.z, gl = Math.hypot(gx, gz) || 1, head = -(WIND.x * gx + WIND.z * gz) / gl * 2.237;   // mph into your face (+) or behind (−)
+  const windAdj = tD * (head > 0 ? 0.01 : 0.005) * head, plays = tD + dh + windAdj, club = suggestClub(plays * 1.0936);
   const bits = []; if (Math.abs(dh) >= 1) bits.push(`${dh > 0 ? 'uphill' : 'downhill'} ${du(Math.abs(dh))}`); if (Math.abs(windAdj) >= 1) bits.push(`${head > 0 ? 'into' : 'with'} the wind ${du(Math.abs(windAdj))}`);
-  $('gPlays').innerHTML = (PIN_NOTE ? `📌 Flag <b>${du(Math.hypot(PIN.x - Y.x, PIN.z - Y.z))}</b> ${UL()} (pin sheet) · ` : '') + `Plays like <b>${du(plays)}</b> ${UL()}${bits.length ? ' (' + bits.join(', ') + ')' : ''} · <b>${club[0]}</b> <span style="opacity:.75">(${du(club[1] / 1.0936)})</span>`;
+  $('gPlays').innerHTML = (PIN_NOTE ? '📌 Pin sheet · ' : FLAG_KNOWN ? '📌 Flag set today · ' : '') + `Plays like <b>${du(plays)}</b> ${UL()}${bits.length ? ' (' + bits.join(', ') + ')' : ''} · <b>${club[0]}</b> <span style="opacity:.75">(${du(club[1] / 1.0936)})</span>`;
   // you -> green line and 100/150/200 rings around the middle of the green
   gLine([[Y.x, Y.z], gMid], 0xffffff, 0.85);
   const unit = UNITS === 'm' ? 1 : 1 / 1.0936;
@@ -3698,6 +3729,79 @@ function gpsDraw() {
     gLine([[Y.x, Y.z], M, gMid], 0x7fd3ff, 0.95); gLabel(M[0], M[1], `${du(a)} · ${du(b)} to go`);
     $('gMeas').innerHTML = `To that spot: <b>${du(a)}</b> ${UL()} (${suggestClub(a * 1.0936)[0]}) · then <b>${du(b)}</b> to the middle (${suggestClub(b * 1.0936)[0]})`; }
   else $('gMeas').textContent = 'Tap the course to measure to any spot.';
+  gpsPuttRead();
+}
+// ---------- putt read (GPS mode, on the green): the game's own roll physics, run as a separate simulation ----------
+// line: for a given pace, the start direction that rolls into the cup (bisection on which side of the cup the ball passes);
+// pace: the one that would finish about 16 in (0.4 m) past the cup if it missed. Reported as an aim point beside the cup and as the
+// flat-green putt length it's struck like.
+function simPutt(x, z, yaw, v0, cup) {
+  let vx = Math.sin(yaw) * v0, vz = -Math.cos(yaw) * v0, t = 0, best = 1e9, bx = x, bz = z; const dt = 0.004, path = [[x, z]];
+  for (let i = 0; i < 20000; i++) {
+    const s = surfAt(x, z); if (s < 0 || s === S_WATER || s === S_DITCH) break;
+    const [gx, gz] = gradAt(x, z), sp = Math.hypot(vx, vz), mu = MU[s], slope = Math.hypot(gx, gz);
+    const dp = Math.hypot(x - PIN.x, z - PIN.z); if (dp < best) { best = dp; bx = x; bz = z; }
+    if (cup && dp < 0.075 && sp < 1.7) { path.push([PIN.x, PIN.z]); return { holed: true, x: PIN.x, z: PIN.z, best: 0, bx: PIN.x, bz: PIN.z, path }; }
+    if (sp < 0.04 && slope < mu * 1.25) break;
+    let ax = -g * gx / (1 + slope * slope), az = -g * gz / (1 + slope * slope); if (sp > 1e-4) { ax -= mu * g * vx / sp; az -= mu * g * vz / sp; }
+    const nvx = vx + ax * dt, nvz = vz + az * dt; if (sp > 1e-4 && (nvx * vx + nvz * vz) < 0 && slope < mu) break; vx = nvx; vz = nvz;
+    x += vx * dt; z += vz * dt; t += dt; if (i % 10 === 0) path.push([x, z]); if (t > 30) break;
+  }
+  path.push([x, z]); return { holed: false, x, z, best, bx, bz, path };
+}
+function readPutt(x0, z0) {
+  const dx = PIN.x - x0, dz = PIN.z - z0, D = Math.hypot(dx, dz); if (D < 0.3) return null;
+  const yaw0 = Math.atan2(dx, -dz), ux = dx / D, uz = dz / D;
+  const side = r => { const px = r.bx - PIN.x, pz = r.bz - PIN.z; return pz * ux - px * uz; };    // >0: passed right of the cup (seen from the ball)
+  const vFlat = d => Math.sqrt(2 * g * MU[S_GREEN] * d);
+  // the line that holes it at pace v: bisect the start direction between passing left and right of the cup
+  const lineFor = v => { let lo = yaw0 - 0.6, hi = yaw0 + 0.6, r = null;
+    for (let k = 0; k < 26; k++) { const m = (lo + hi) / 2; r = simPutt(x0, z0, m, v, false); if (side(r) > 0) hi = m; else lo = m; }
+    return { yaw: (lo + hi) / 2, r }; };
+  // past: how far beyond the cup this pace finishes (along the line to the cup); short putts come up negative
+  const past = (v, yaw) => { const r = simPutt(x0, z0, yaw, v, false); return (r.x - PIN.x) * ux + (r.z - PIN.z) * uz; };
+  let lo = vFlat(D) * 0.4, hi = vFlat(D) * 2.6, L = null;
+  for (let k = 0; k < 18; k++) { const v = (lo + hi) / 2; L = lineFor(v); if (past(v, L.yaw) > 0.4) hi = v; else lo = v; }
+  const v = (lo + hi) / 2; L = lineFor(v);
+  const made = simPutt(x0, z0, L.yaw, v, true);
+  const aimOff = Math.tan(L.yaw - yaw0) * D;                     // + = aim right of the cup
+  const plays = v * v / (2 * g * MU[S_GREEN]) - 0.4;            // the flat putt (to the cup) it's struck like
+  const dh = sampleH(PIN.x, PIN.z) - sampleH(x0, z0);
+  return { D, yaw: L.yaw, v, aimOff, plays, pct: (plays / D - 1) * 100, dh, made };
+}
+let gpsRead = null, gpsPuttAnim = null, gpsReadObjs = [];
+function gpsPuttRead() {
+  gpsReadObjs.forEach(o => { scene.remove(o); o.geometry && o.geometry.dispose(); }); gpsReadObjs = [];
+  const Y = gps.you, box = $('gPutt'); gpsRead = null;
+  if (!Y || surfAt(Y.x, Y.z) !== S_GREEN) { box.hidden = true; return; }
+  const R = gpsRead = readPutt(Y.x, Y.z); if (!R) { box.hidden = true; return; }
+  if (box.hidden && !state.overview) { state.overview = true; viewLabel(); camSnap = true; }   // just reached the green: the green from above, for the read
+  box.hidden = false;
+  const inch = m => Math.round(m * 39.37), ft = m => m * 3.281;
+  const aim = Math.abs(R.aimOff) < 0.03 ? 'Aim <b>straight at the cup</b>' : `Aim <b>${Math.abs(R.aimOff) >= 0.6 ? ft(Math.abs(R.aimOff)).toFixed(1) + ' ft' : inch(Math.abs(R.aimOff)) + ' in'} ${R.aimOff > 0 ? 'right' : 'left'}</b> of the cup`;
+  const pace = Math.abs(R.pct) < 4 ? 'normal pace' : `<b>${Math.round(Math.abs(R.pct))}% ${R.pct > 0 ? 'firmer' : 'softer'}</b>`;
+  const hill = Math.abs(R.dh) >= 0.03 ? ` (${R.dh > 0 ? 'uphill' : 'downhill'} ${inch(Math.abs(R.dh))} in)` : '';
+  $('gPuttTxt').innerHTML = `<b>${ft(R.D).toFixed(0)} ft</b> putt${hill} · ${aim} · hit it like a <b>${ft(R.plays).toFixed(0)} ft</b> putt, ${pace}`;
+  // the read: the aim point beside the cup, the line out to it, and the ball's curving path
+  const y = (x, z) => sampleH(x, z) + 0.03, ax = Math.sin(R.yaw), az = -Math.cos(R.yaw);
+  const aimP = [gps.you.x + ax * R.D, gps.you.z + az * R.D];
+  const mk = (pts, col, op) => { const g2 = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, y(x, z), z)));
+    const l = new THREE.Line(g2, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false })); l.renderOrder = 13; scene.add(l); gpsReadObjs.push(l); };
+  mk([[gps.you.x, gps.you.z], aimP], 0xffffff, 0.55);
+  mk(R.made.path, 0xf2c230, 0.95);
+  const dot = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.08, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, side: THREE.DoubleSide }));
+  dot.rotation.x = -Math.PI / 2; dot.position.set(aimP[0], y(aimP[0], aimP[1]) + 0.01, aimP[1]); dot.renderOrder = 14; scene.add(dot); gpsReadObjs.push(dot);
+}
+// "Putt": roll a ball along the read (the same simulation, played out in time)
+function gpsPuttGo() {
+  if (!gpsRead) return; const R = gpsRead; gpsPuttAnim = { path: R.made.path, i: 0, t: 0, holed: R.made.holed };
+  state.ball.set(gps.you.x, sampleH(gps.you.x, gps.you.z), gps.you.z);
+}
+function gpsPuttTick(dt) {
+  const A = gpsPuttAnim; if (!A) return; A.t += dt; const k = Math.min(A.path.length - 1, Math.floor(A.t / 0.04));   // path points every 10 steps of 4 ms
+  const [x, z] = A.path[k]; state.ball.set(x, sampleH(x, z), z);
+  if (k >= A.path.length - 1) { gpsPuttAnim = null; toast(A.holed ? 'In the hole!' : 'Just missed', A.holed ? 'That read holes it' : '', 1800);
+    setTimeout(() => { if (gps.you) state.ball.copy(gps.you); }, 1800); }
 }
 function gpsTap(x, z) {
   if (gps.setting) { gps.setting = false; $('gHere').classList.remove('on'); placeBall(x, z); gps.you = state.ball.clone(); gps.meas = null; camSnap = true; }
@@ -3710,6 +3814,53 @@ function gpsLabelsTick() {
 }
 if (MODE === 'gps') {
   gps.you = null; state.overview = true; viewLabel(); camSnap = true;
+  // ---- live GPS: follow the phone. Test mode (for trying it away from the course): the first fix on each hole becomes that hole's
+  // tee, and every later fix moves you the same distance and direction on the hole as you moved in real life (north is north)
+  const TEE0 = state.ball.clone(), holeKey = COURSE.id + '#' + HD.num, L = window.GPSL;
+  const liveUI = () => { $('gLive').classList.toggle('on', !!L.on); $('gTest').classList.toggle('on', !!L.test);
+    const t = $('gLiveTxt'); t.hidden = !L.on;
+    if (L.on) t.innerHTML = L.err ? '⚠️ ' + String(L.err).replace(/[<>&]/g, '') : !L.fix ? 'Waiting for GPS…' : `Live GPS ±${du(L.fix.acc)} ${UL()}` + (L.fix.n > 2 ? ` (steadied over ${L.fix.n} readings; stand still to tighten)` : '') + (L.test ? ' · <b>test</b>: where you started is the tee' : ''); };
+  window.gpsFix = () => {
+    if (!L.on || !L.fix) { liveUI(); return; }
+    const fx = toX(L.fix.lon), fz = toZ(L.fix.lat); let x = fx, z = fz;
+    if (L.test) { if (!L.anchor || L.anchor.hole !== holeKey) L.anchor = { hole: holeKey, dx: TEE0.x - fx, dz: TEE0.z - fz }; x += L.anchor.dx; z += L.anchor.dz; }
+    const moved = !gps.you || Math.hypot(gps.you.x - x, gps.you.z - z) > 0.7;
+    if (moved && !gps.setting) { const first = !gps.you; placeBall(x, z); gps.you = state.ball.clone(); if (first) camSnap = true; gpsDraw(); }
+    liveUI();
+  };
+  $('gLive').onclick = e => { e.stopPropagation(); gpsLive(!L.on); };
+  $('gTest').onclick = e => { e.stopPropagation(); L.test = !L.test; L.anchor = null; try { localStorage.setItem('gpsTest', L.test ? '1' : ''); } catch (x) {}
+    if (L.test && !L.on) gpsLive(true); else { gps.you = null; window.gpsFix(); }
+    toast(L.test ? 'Test mode on' : 'Test mode off', L.test ? 'Where you are now is the tee; walk and you move on the hole' : 'Back to your real location', 2200); };
+  liveUI(); if (L.on) window.gpsFix();
+  // the flag where it really is today: tap ⛳, then the hole on the green; kept for the rest of the day on this hole
+  const flagKey = 'gpsFlag:' + COURSE.id + '#' + HD.num;
+  const setFlag = (x, z) => { PIN.set(x, sampleH(x, z), z); flag.position.copy(PIN); placeCup(); PIN_NOTE = null; FLAG_KNOWN = true; $('pinLine').style.display = 'none'; };
+  try { const f = JSON.parse(localStorage.getItem(flagKey) || 'null'); if (f && f.day === todayKey() && surfAt(f.x, f.z) === S_GREEN) { setFlag(f.x, f.z); gpsDraw(); } } catch (e) {}
+  $('gFlag').onclick = e => { e.stopPropagation(); $('gFlag').classList.add('on'); forceGreen = true; camSnap = true; toast('Tap where the hole is', 'on the green', 1800);
+    pickCb = (x, z) => { $('gFlag').classList.remove('on'); forceGreen = false; camSnap = true;
+      if (surfAt(x, z) !== S_GREEN) { toast('That’s not on the green', 'tap ⛳ and try again', 1600); return; }
+      setFlag(x, z); flagPulse(); try { localStorage.setItem(flagKey, JSON.stringify({ x, z, day: todayKey() })); } catch (e2) {}
+      toast('Flag moved', 'all the numbers and the putt read use it', 1600); gpsDraw(); updateUI(); }; };
+  // 📷 Find flag: the camera measures the distance to the flagstick, the compass the direction; the hole goes there (on the green)
+  const placeFlag = (x, z, how) => {
+    let best = null;
+    if (surfAt(x, z) === S_GREEN) best = [x, z];
+    else for (let r = 0.5; r <= 6 && !best; r += 0.5) for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (surfAt(px, pz) === S_GREEN) { best = [px, pz]; break; } }
+    if (!best) { toast('That’s not on the green', 'the map’s green may be off here: use ⛳ Move flag', 2200); return false; }
+    setFlag(best[0], best[1]); flagPulse(); try { localStorage.setItem(flagKey, JSON.stringify({ x: best[0], z: best[1], day: todayKey() })); } catch (e2) {}
+    toast('Flag set ' + how, 'all the numbers and the putt read use it', 1800); gpsDraw(); updateUI(); return true;
+  };
+  $('gFind').onclick = e => { e.stopPropagation();
+    if (!gps.you) { toast('First, where are you?', 'turn on 🛰 Live GPS (or 📍 I’m here)', 2000); return; }
+    const toPin = (Math.atan2(PIN.x - gps.you.x, -(PIN.z - gps.you.z)) / Math.PI * 180 + 360) % 360;
+    PinFinder.open({ lat: LAT0, lon: LON0, unit: UNITS, guess: toPin,
+      fmt: m => UNITS === 'm' ? m.toFixed(1) + ' m' : (m < 18.3 ? Math.round(m * 3.281) + ' ft' : Math.round(m * 1.0936) + ' yds'),
+      onUse: (d, brg) => { const Y = gps.you || state.ball, b = brg * Math.PI / 180;     // north = −z, east = +x
+        placeFlag(Y.x + Math.sin(b) * d, Y.z - Math.cos(b) * d, 'by camera'); } });
+  };
+  window.__gpsPlaceFlag = placeFlag;   // for tests
+  $('gPuttGo').onclick = e => { e.stopPropagation(); gpsPuttGo(); }; $('gPuttRe').onclick = e => { e.stopPropagation(); gpsPuttRead(); };
   $('gHere').onclick = e => { e.stopPropagation(); gps.setting = !gps.setting; $('gHere').classList.toggle('on', gps.setting); if (gps.setting) toast('Tap where you are', 'on the course or the map', 1800); };
   $('gUnits').onclick = e => { e.stopPropagation(); setUnits(UNITS === 'm' ? 'yd' : 'm'); updateHoleHeader(); updateUI(); gpsDraw(); };
   $('gUnits').textContent = UNITS === 'm' ? 'Metres → yards' : 'Yards → metres';
@@ -3751,7 +3902,7 @@ if (MODE === 'practice') {
   const liveWind = WIND.clone();
   btn('pWind').textContent = 'Wind: live'; btn('pWind').onclick = e => { e.stopPropagation(); prac.calm = !prac.calm; if (prac.calm) WIND.set(0, 0, 0); else WIND.copy(liveWind); btn('pWind').textContent = prac.calm ? 'Wind: calm' : 'Wind: live'; updateUI(); };
 }
-window.__golf = { WIND: () => WIND, CLUBS, holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
+window.__golf = { gpsHere: (x, z) => { placeBall(x, z); gps.you = state.ball.clone(); gpsDraw(); return gpsRead; }, simPutt: (x, z, yaw, v, c) => simPutt(x, z, yaw, v, c), WIND: () => WIND, CLUBS, holed: () => holed(), loadHole: n => loadHole(n), pickAt: (x, z) => pickAt(x, z), gMid, golfer, analyzeSwing, buildRec, MYSWING, meterPress: () => meterPress(), state, placeBall, swing, PIN, sampleH, step, surfAt, snap: () => { camSnap = true; }, aimLine, aimGeo, camera, teeC, houses, trees, hole, ditches, bridges: (HD.bridges || []).map(br => br.pts.map(([la, lo]) => [toX(lo), toZ(la)])) };
 resetHole(); if (MODE === 'gps') gpsDraw(); document.getElementById('loading').style.display = 'none';
 // for "Exit": where the ball is now. Mid-shot, the ball goes back to where the shot was played from and the stroke isn't counted.
 window.__roundNow = () => { const mid = state.mode !== 'rest' && !state.done && state.prev;
