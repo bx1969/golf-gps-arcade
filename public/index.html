@@ -304,6 +304,26 @@
   #pracBar { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 78px; gap: 6px; padding: 6px; flex-wrap: wrap; justify-content: center; }
   #gpsLabels { position: fixed; inset: 0; pointer-events: none; z-index: 4; } #gpsLabels div { position: absolute; transform: translate(-50%, -120%); font: 700 12px system-ui; color: #fff; background: rgba(0,0,0,0.55); padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
   .gBtns[hidden], #gpsPanel button[hidden] { display: none !important; }
+  #gScore .gGo { background: #f2c230; color: #1d2a12; border-color: #f2c230; } #gScoreTxt:empty { display: none; }
+  #scoreSheet { left: 50%; transform: translateX(-50%); bottom: 10px; z-index: 18; width: min(440px, calc(100vw - 16px)); max-height: calc(100vh - 20px); overflow-y: auto; padding: 14px; color: #fff; background: rgba(10, 20, 14, 0.94); }
+  #scoreSheet .ssHead { font-size: 21px; font-weight: 800; display: flex; align-items: center; } #scoreSheet .ssX { margin-left: auto; font-size: 20px; background: none; border: 0; color: #fff; width: 40px; height: 40px; }
+  #scoreSheet .ssLbl { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: #b9d0bd; margin: 12px 0 6px; }
+  #scoreSheet .ssRow { display: flex; gap: 6px; flex-wrap: wrap; }
+  #scoreSheet .ssRow button { flex: 1 0 52px; min-height: 54px; font: inherit; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); border-radius: 10px; padding: 4px 2px; }
+  #scoreSheet .ssRow button b { display: block; font-size: 22px; } #scoreSheet .ssRow button small { display: block; font-size: 10.5px; opacity: .8; }
+  #scoreSheet .ssRow.fw button { font-size: 17px; font-weight: 700; } #scoreSheet .ssRow button.on { background: #f2c230; color: #1d2a12; border-color: #f2c230; } #scoreSheet .ssRow button:disabled { opacity: .3; }
+  #scoreSheet .ssAct { display: flex; gap: 8px; margin-top: 16px; } #scoreSheet .ssAct button { flex: 1; font: inherit; font-size: 17px; font-weight: 800; padding: 12px; border-radius: 10px; border: 1px solid #f2c230; background: rgba(255,255,255,.1); color: #fff; } #scoreSheet .ssAct button.go { background: #f2c230; color: #1d2a12; }
+  #scoreSheet .ssNote { font-size: 13px; color: #d4e2d6; margin-top: 8px; }
+  table.scard { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 10px; font-size: 13px; text-align: center; } table.scard th, table.scard td { padding: 4px 1px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  table.scard th { color: #b9d0bd; font-weight: 600; } table.scard td:first-child, table.scard th:first-child { width: 58px; text-align: left; color: #b9d0bd; padding-right: 4px; } table.scard tr.s td { font-size: 15px; font-weight: 700; }
+  table.scard .sc { display: inline-block; min-width: 22px; line-height: 22px; } table.scard .bi { border: 2px solid #f2c230; border-radius: 50%; } table.scard .eg { border: 4px double #f2c230; border-radius: 50%; }
+  table.scard .bo { border: 2px solid #9fb6a4; } table.scard .db { border: 4px double #9fb6a4; } .cardTot { font-size: 15px; margin-top: 4px; }
+  #statsBox .stF { margin: 4px 0 14px; } #statsBox .stF button { font-size: 15px; padding: 7px 12px; } #statsBox .stGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  #statsBox .st { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 10px 12px; }
+  #statsBox .st .k { font-size: 12.5px; color: #a9bfab; text-transform: uppercase; letter-spacing: .5px; } #statsBox .st .v { font-size: 28px; font-weight: 800; color: #f1f4ec; } #statsBox .st .v small { font-size: 14px; font-weight: 600; color: #a9bfab; margin-left: 4px; }
+  #statsBox .st .d { font-size: 13px; color: #c9d8cb; } #statsBox h3 { margin: 22px 0 8px; color: #f1f4ec; } #statsBox .rnd { background: rgba(255,255,255,.05); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; color: #e9eee5; }
+  #statsBox .rnd .top { display: flex; gap: 10px; align-items: center; } #statsBox .rnd .top .sc { margin-left: auto; font-size: 22px; font-weight: 800; } #statsBox .rnd button { font: inherit; font-size: 13px; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 4px 9px; margin: 6px 6px 0 0; }
+  #statsBox .fwBar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 6px; } #statsBox .fwBar i { display: block; }
   #aidBox .aidRow { display: flex; gap: 12px; align-items: flex-start; margin: 12px 0; cursor: pointer; } #aidBox .aidRow input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--lime); }
   #aidBox .aidRow b { display: block; font-size: 16px; color: #f1f4ec; } #aidBox .aidRow small { display: block; font-size: 13.5px; color: #a9bfab; margin-top: 2px; } #aidBox .aidAct { margin-top: 14px; }
   body.noWind[data-mode="gps"] #windDial, body.noWind[data-mode="gps"] #wind { display: none !important; }
@@ -387,7 +407,7 @@
     </div>
     <p class="heroSub">Practice your real course before tee time. Get GPS yardages during your round.</p>
   </header>
-  <nav class="tabs" role="tablist"><button role="tab" data-tab="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Find a Course</button><button role="tab" data-tab="courses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2.5v19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8 3l11 4.5L8 12Z" fill="currentColor"/><path d="M4 21.5h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>My Courses</button><button role="tab" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l2 .3.5 2.6 1.6.9 2.5-1 1.4 1.4-1 2.5.9 1.6 2.6.5.3 2-.3 2-2.6.5-.9 1.6 1 2.5-1.4 1.4-2.5-1-1.6.9-.5 2.6-2 .3-2-.3-.5-2.6-1.6-.9-2.5 1-1.4-1.4 1-2.5-.9-1.6-2.6-.5L1.8 12l.3-2 2.6-.5.9-1.6-1-2.5 1.4-1.4 2.5 1 1.6-.9.5-2.6Z" fill="currentColor"/><circle class="hole" cx="12" cy="12" r="3.6" fill="var(--bg)"/></svg>My Settings</button></nav>
+  <nav class="tabs" role="tablist"><button role="tab" data-tab="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Find a Course</button><button role="tab" data-tab="courses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2.5v19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8 3l11 4.5L8 12Z" fill="currentColor"/><path d="M4 21.5h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>My Courses</button><button role="tab" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l2 .3.5 2.6 1.6.9 2.5-1 1.4 1.4-1 2.5.9 1.6 2.6.5.3 2-.3 2-2.6.5-.9 1.6 1 2.5-1.4 1.4-2.5-1-1.6.9-.5 2.6-2 .3-2-.3-.5-2.6-1.6-.9-2.5 1-1.4-1.4 1-2.5-.9-1.6-2.6-.5L1.8 12l.3-2 2.6-.5.9-1.6-1-2.5 1.4-1.4 2.5 1 1.6-.9.5-2.6Z" fill="currentColor"/><circle class="hole" cx="12" cy="12" r="3.6" fill="var(--bg)"/></svg>My Settings</button><button role="tab" data-tab="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>My Stats</button></nav>
   <div id="resumeBox"></div>
   <section class="tabPanel" data-panel="find" role="tabpanel">
   <h2 class="big">Find a Course</h2>
@@ -413,6 +433,7 @@
   <div class="myHead"><h2 class="big">My Courses</h2><div class="seg viewSeg" role="group" aria-label="View"><button data-v="cards">Cards</button><button data-v="list">List</button></div></div>
   <div class="cards" id="courseCards"></div>
   </section>
+  <section class="tabPanel" data-panel="stats" role="tabpanel"><div id="statsBox"></div></section>
   <section class="tabPanel" data-panel="settings" role="tabpanel">
   <div class="card pane" id="bagBox"></div>
   <div class="card pane" id="aidBox"></div>
@@ -467,6 +488,7 @@
   <div class="gBtns"><button id="gFind" title="On the green: point the camera at the flagstick and it puts the hole there">📷 Find flag</button><button id="gFlag" title="Put the flag where it really is today">⛳ Move flag</button><button id="gTest" title="For testing away from the course: wherever you are becomes this hole's tee, and you move on the hole as you move in real life">🧪 Test</button></div>
   <div class="gSub" id="gLiveTxt" hidden></div>
   <div id="gPutt" hidden><div class="gSub" id="gPuttTxt"></div><div class="gBtns"><button id="gPuttGo">⛳ Putt</button><button id="gPuttRe">↻ Read again</button></div></div>
+  <div id="gScore"><div class="gSub" id="gScoreTxt"></div><div class="gBtns"><button id="gScoreBtn" class="gGo">📝 Score</button><button id="gDrive" hidden title="At your ball after the tee shot: how far it went, and whether it found the fairway">📏 Measure drive</button><button id="gCardBtn">🗒 Card</button></div></div>
 </div>
 <div id="pracBar" class="panel"><button id="pFlag">⛳ Move flag</button><button id="pDrop">● Drop ball</button><button id="pAgain">↺ Again</button><button id="pWind">Wind: live</button></div>
 <div id="gpsLabels"></div>
@@ -509,6 +531,7 @@
 </div></div>
 <div id="pinDlg" role="dialog" aria-modal="true" aria-label="Pin sheet"><div class="inner panel" id="pinBox"></div></div>
 <div id="toast"></div>
+<div id="scoreSheet" class="panel" hidden></div>
 <div id="card"><div class="inner panel"><h2 id="cardTitle"></h2><p id="cardText"></p><div id="scorecard"></div><button id="cardBtn">Replay hole</button> <button id="cardPost" style="display:none;background:#c8f531;color:#13260c;font-weight:800;border:none">🏆 Post round</button> <button id="cardNext" style="background:#e8b923;color:#1d1a0c;font-weight:800;border:none">Next hole ▶</button> <button id="cardExit" style="display:none">⏏ Exit</button></div></div>
 
 <script>
@@ -1444,7 +1467,7 @@ function keepRound() { const r = snapshotRound(); if (r) saveRound(r); else if (
 function onHoleFinished() { if (MODE === 'play' && COURSE && HOLES.every(H => SCORES[H.num]) && ROUND && ROUND.course === COURSE.id) saveRound(null); }
 let UNITS = (() => { try { return localStorage.getItem('units') === 'm' ? 'm' : 'yd'; } catch (e) { return 'yd'; } })();
 // GPS mode aids that some tournaments don't allow: the putt read, green contours / slope arrows, and wind (My Settings → GPS aids)
-const AIDS = (() => { const d = { putt: true, contours: true, wind: true }; try { return Object.assign(d, JSON.parse(localStorage.getItem('gpsAids') || '{}')); } catch (e) { return d; } })();
+const AIDS = (() => { const d = { putt: true, contours: true, wind: true, askScore: true }; /* askScore: open the score sheet after each hole, else go straight on */ try { return Object.assign(d, JSON.parse(localStorage.getItem('gpsAids') || '{}')); } catch (e) { return d; } })();
 function applyAids() { document.body.classList.toggle('noWind', !AIDS.wind); }
 function setAid(k, on) { AIDS[k] = on; try { localStorage.setItem('gpsAids', JSON.stringify(AIDS)); } catch (e) {} applyAids(); renderAids(); if (window.__unitsChanged) window.__unitsChanged(); }
 function renderAids() {
@@ -1453,7 +1476,8 @@ function renderAids() {
   const all = AIDS.putt || AIDS.contours || AIDS.wind;
   box.innerHTML = `<h2 class="pt">GPS aids</h2><p class="pd">Some tournaments don't allow these. Turn them off and GPS mode shows plain distances only.</p>` +
     row('putt', 'Putt read', 'aim, pace and the putt line on the green') + row('contours', 'Green contours', 'slope lines and arrows on the green') + row('wind', 'Wind', 'the wind readout and its effect on “plays like”') +
-    `<div class="aidAct"><button class="btnP" id="aidAll">${all ? 'Tournament: all off' : 'Turn all on'}</button></div>`;
+    `<div class="aidAct"><button class="btnP" id="aidAll">${all ? 'Tournament: all off' : 'Turn all on'}</button></div>` +
+    `<h2 class="pt" style="margin-top:22px">After each hole</h2>` + row('askScore', 'Ask for my score', 'when you walk off the green, the score sheet opens (score, putts, fairway). Off: it goes straight to the next hole');
   box.querySelectorAll('input[data-k]').forEach(i => i.onchange = () => setAid(i.dataset.k, i.checked));
   box.querySelector('#aidAll').onclick = () => { ['putt', 'contours', 'wind'].forEach(k => AIDS[k] = !all); setAid('putt', !all); };
 }
@@ -1505,6 +1529,115 @@ function pinText(h) { return h.side === 'C' || h.off == null || h.off === '' ? `
 // Section sheets: some courses split each green into numbered sections and post which one is in play each day.
 // PINS[id] = { type: 'sections', name, holes: { "1": { depth, sec: { "1": [x, y], ... } } }, today: { date, n } } — x, y place the middle
 // of each section as fractions of the green: x from its left-most edge (0) to its right-most (1), y from the front (0) to the back (1).
+// ---------- GPS rounds (My Stats): per hole the score, putts and fairway (hit / missed left / missed right), and drives ----------
+// Kept on this device. Everything else (greens in regulation, scrambling, putts per green hit, …) is worked out from these.
+const GR = {
+  all() { try { return JSON.parse(localStorage.getItem('gpsRounds') || '[]'); } catch (e) { return []; } },
+  save(rs) { try { localStorage.setItem('gpsRounds', JSON.stringify(rs)); } catch (e) {} },
+  // today's round on this course (made on first use)
+  cur(course, label, tee, make) {
+    const rs = GR.all(); let r = rs.find(x => x.course === course && x.day === todayKey());
+    if (!r && make) { r = { id: Date.now().toString(36), course, label, tee, day: todayKey(), holes: {} }; rs.push(r); GR.save(rs); }
+    return r || null;
+  },
+  setHole(course, label, tee, num, rec) {
+    const rs = GR.all(); let r = rs.find(x => x.course === course && x.day === todayKey());
+    if (!r) { r = { id: Date.now().toString(36), course, label, tee, day: todayKey(), holes: {} }; rs.push(r); }
+    r.holes[num] = Object.assign(r.holes[num] || {}, rec); r.tee = tee; GR.save(rs); return r;
+  },
+  remove(id) { GR.save(GR.all().filter(r => r.id !== id)); },
+};
+const SCORE_NAME = d => ({ '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', '0': 'Par', '1': 'Bogey', '2': 'Double', '3': 'Triple' })[d] || (d > 0 ? '+' + d : d);
+// a hole's derived stats; h = { par, score, putts, fir }
+function holeStats(h) {
+  const scored = h.score > 0, putts = scored && h.putts != null ? h.putts : null;
+  const gir = putts != null ? h.score - putts <= h.par - 2 : null;
+  return { scored, putts, gir, scramble: gir === false ? h.score <= h.par : null, d: scored ? h.score - h.par : null };
+}
+// all the stats over a set of rounds
+function statsOf(rounds) {
+  const H = []; rounds.forEach(r => Object.values(r.holes).forEach(h => { if (h.score > 0) H.push(h); }));
+  const pct = (a, b) => b ? Math.round(100 * a / b) : null, avg = (a, b) => b ? a / b : null;
+  const full = rounds.filter(r => Object.values(r.holes).filter(h => h.score > 0).length >= 18);
+  const fullTot = full.map(r => Object.values(r.holes).filter(h => h.score > 0).slice(0, 18).reduce((a, h) => a + h.score, 0));
+  const fullPar = full.map(r => Object.values(r.holes).filter(h => h.score > 0).slice(0, 18).reduce((a, h) => a + h.par, 0));
+  const S = H.map(h => Object.assign({ par: h.par }, holeStats(h), h));
+  const fw = S.filter(h => h.par >= 4 && h.fir), wP = S.filter(h => h.putts != null), g = wP.filter(h => h.gir), miss = wP.filter(h => h.gir === false);
+  const byPar = p => { const x = S.filter(h => h.par === p); return x.length ? avg(x.reduce((a, h) => a + h.score, 0), x.length) : null; };
+  const drives = []; rounds.forEach(r => Object.values(r.holes).forEach(h => { if (h.drive > 0) drives.push(h.drive); }));
+  const cnt = f => S.filter(f).length, per18 = n => H.length ? n / H.length * 18 : null;
+  return {
+    rounds: rounds.length, holes: H.length, full: full.length,
+    scoringAvg: fullTot.length ? avg(fullTot.reduce((a, b) => a + b, 0), fullTot.length) : null,
+    best: fullTot.length ? Math.min(...fullTot) : null, bestPar: fullTot.length ? fullPar[fullTot.indexOf(Math.min(...fullTot))] : null,
+    vsPar18: per18(S.reduce((a, h) => a + h.d, 0)),
+    fir: pct(cnt(h => h.par >= 4 && h.fir === 'hit'), fw.length), firL: pct(cnt(h => h.par >= 4 && h.fir === 'L'), fw.length), firR: pct(cnt(h => h.par >= 4 && h.fir === 'R'), fw.length), fwN: fw.length,
+    gir: pct(g.length, wP.length), girN: wP.length,
+    putts18: wP.length ? wP.reduce((a, h) => a + h.putts, 0) / wP.length * 18 : null,
+    puttsGir: g.length ? avg(g.reduce((a, h) => a + h.putts, 0), g.length) : null,
+    one: pct(cnt(h => h.putts === 1), wP.length), three: pct(cnt(h => h.putts >= 3), wP.length),
+    scramble: pct(miss.filter(h => h.scramble).length, miss.length), scrN: miss.length,
+    par3: byPar(3), par4: byPar(4), par5: byPar(5),
+    eagles: per18(cnt(h => h.d <= -2)), birdies: per18(cnt(h => h.d === -1)), pars: per18(cnt(h => h.d === 0)), bogeys: per18(cnt(h => h.d === 1)), doubles: per18(cnt(h => h.d >= 2)),
+    drive: drives.length ? avg(drives.reduce((a, b) => a + b, 0), drives.length) : null, longest: drives.length ? Math.max(...drives) : null, drivesN: drives.length,
+  };
+}
+// the scorecard of a round, as a table (9 holes a row)
+function cardHTML(r) {
+  const nums = Object.keys(r.holes).map(Number).sort((a, b) => a - b); if (!nums.length) return '<p class="pd">No holes scored yet.</p>';
+  const max = Math.max(9, nums[nums.length - 1]), rows = [];
+  for (let a = 1; a <= max; a += 9) {
+    const ns = []; for (let n = a; n < a + 9 && n <= max; n++) ns.push(n);
+    const cell = (n, f) => { const h = r.holes[n]; return `<td>${h ? f(h) : ''}</td>`; };
+    const sc = h => { if (!(h.score > 0)) return ''; const d = h.score - h.par; return `<span class="sc ${d <= -2 ? 'eg' : d === -1 ? 'bi' : d === 1 ? 'bo' : d >= 2 ? 'db' : ''}">${h.score}</span>`; };
+    const tot = f => ns.reduce((t, n) => t + (r.holes[n] && f(r.holes[n]) || 0), 0);
+    rows.push(`<table class="scard"><tr><th>Hole</th>${ns.map(n => `<th>${n}</th>`).join('')}<th>${a === 1 ? 'Out' : 'In'}</th></tr>
+      <tr><td>Par</td>${ns.map(n => cell(n, h => h.par)).join('')}<td>${tot(h => h.par)}</td></tr>
+      <tr class="s"><td>Score</td>${ns.map(n => cell(n, sc)).join('')}<td><b>${tot(h => h.score)}</b></td></tr>
+      <tr><td>Putts</td>${ns.map(n => cell(n, h => h.putts ?? '')).join('')}<td>${tot(h => h.putts)}</td></tr>
+      <tr><td>Fairway</td>${ns.map(n => cell(n, h => h.par < 4 ? '' : h.fir === 'hit' ? '✓' : h.fir === 'L' ? '←' : h.fir === 'R' ? '→' : '')).join('')}<td></td></tr>
+      <tr><td>Drive</td>${ns.map(n => cell(n, h => h.drive || '')).join('')}<td></td></tr></table>`);
+  }
+  const H = Object.values(r.holes).filter(h => h.score > 0), t = H.reduce((a, h) => a + h.score, 0), p = H.reduce((a, h) => a + h.par, 0), d = t - p;
+  return `<div class="cardTot">${H.length} hole${H.length === 1 ? '' : 's'} · <b>${t}</b> (${d === 0 ? 'E' : d > 0 ? '+' + d : d})</div>` + rows.join('');
+}
+// ---------- My Stats (home): everything worked out from score, putts and fairways ----------
+let STATS_N = (() => { try { return +localStorage.getItem('statsN') || 0; } catch (e) { return 0; } })();   // 0 = all rounds
+function renderStats() {
+  const box = document.getElementById('statsBox'); if (!box) return;
+  const all = GR.all().filter(r => Object.values(r.holes).some(h => h.score > 0 || h.drive)).sort((a, b) => (b.day + b.id).localeCompare(a.day + a.id));
+  const rs = STATS_N ? all.slice(0, STATS_N) : all, S = statsOf(rs), m = UNITS === 'm';
+  const f1 = v => v == null ? '—' : v.toFixed(1), f2 = v => v == null ? '—' : v.toFixed(2), pc = v => v == null ? '—' : v + '<small>%</small>';
+  const pm = v => v == null ? '—' : (Math.abs(v) < 0.05 ? 'E' : (v > 0 ? '+' : '') + v.toFixed(1));
+  const dist = y => y == null ? '—' : Math.round(m ? y / 1.0936 : y) + `<small>${m ? 'm' : 'yds'}</small>`;
+  const tile = (k, v, d) => `<div class="st"><div class="k">${k}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+  const seg = [[5, 'Last 5'], [10, 'Last 10'], [20, 'Last 20'], [0, 'All']].map(([n, t]) => `<button data-n="${n}" class="${n === STATS_N ? 'on' : ''}">${t}</button>`).join('');
+  const fwBar = S.fir == null ? '' : `<div class="fwBar"><i style="width:${S.firL}%;background:#ff6b6b"></i><i style="width:${S.fir}%;background:#f2c230"></i><i style="width:${S.firR}%;background:#6fb3ff"></i></div>`;
+  box.innerHTML = `<div class="card pane"><h2 class="pt">My Stats</h2>
+    <p class="pd">From the rounds you keep score in GPS mode (📝 Score after each hole: score, putts and the fairway). Kept on this phone.</p>
+    ${all.length ? `<div class="seg stF" role="group" aria-label="Rounds">${seg}</div>
+    <div class="stGrid">
+      ${tile('Scoring average', S.scoringAvg == null ? '—' : f1(S.scoringAvg), S.full ? `${S.full} full round${S.full === 1 ? '' : 's'} · best ${S.best}` : 'needs a full 18')}
+      ${tile('To par, per 18', pm(S.vsPar18), `${S.holes} holes in ${S.rounds} round${S.rounds === 1 ? '' : 's'}`)}
+      ${tile('Fairways hit', pc(S.fir), S.fir == null ? 'par 4s and 5s' : `<span style="color:#ff6b6b">${S.firL}% left</span> · <span style="color:#6fb3ff">${S.firR}% right</span>${fwBar}`)}
+      ${tile('Greens in regulation', pc(S.gir), 'on in par − 2')}
+      ${tile('Putts per round', f1(S.putts18), `${f2(S.puttsGir)} per green hit`)}
+      ${tile('1-putts / 3-putts', S.one == null ? '—' : S.one + '<small>%</small> / ' + S.three + '<small>%</small>', 'of holes')}
+      ${tile('Scrambling', pc(S.scramble), 'par or better after missing the green')}
+      ${tile('Par 3 · 4 · 5', `<span style="font-size:19px;white-space:nowrap">${f2(S.par3)} · ${f2(S.par4)} · ${f2(S.par5)}</span>`, 'average score')}
+      ${tile('Birdies per round', f1(S.birdies), `eagles ${f1(S.eagles)} · pars ${f1(S.pars)}`)}
+      ${tile('Bogeys per round', f1(S.bogeys), `double or worse ${f1(S.doubles)}`)}
+      ${tile('Driving distance', dist(S.drive == null ? null : Math.round(S.drive)), S.drivesN ? `longest ${S.longest != null ? Math.round(m ? S.longest / 1.0936 : S.longest) : '—'} · ${S.drivesN} measured` : '📏 Measure drive on the course')}
+    </div>
+    <h3>Rounds</h3>${all.map(r => { const H = Object.values(r.holes).filter(h => h.score > 0), t = H.reduce((a, h) => a + h.score, 0), d = H.reduce((a, h) => a + h.score - h.par, 0);
+      return `<div class="rnd" data-id="${r.id}"><div class="top"><div><b>${r.label}</b><br><small>${r.day} · ${H.length} hole${H.length === 1 ? '' : 's'}${r.tee ? ' · ' + r.tee + ' tees' : ''}</small></div><div class="sc">${H.length ? t : '—'}<small style="font-size:13px;margin-left:4px">${H.length ? (d === 0 ? 'E' : d > 0 ? '+' + d : d) : ''}</small></div></div>
+        <button data-act="card">🗒 Card</button><button data-act="del">Delete</button><div class="rc" hidden></div></div>`; }).join('')}`
+    : '<p class="pd"><b>No rounds yet.</b> In GPS mode, tap <b>📝 Score</b> after each hole.</p>'}</div>`;
+  box.querySelectorAll('.stF button').forEach(b => b.onclick = () => { STATS_N = +b.dataset.n; try { localStorage.setItem('statsN', STATS_N); } catch (e) {} renderStats(); });
+  box.querySelectorAll('.rnd').forEach(el => { const r = all.find(x => x.id === el.dataset.id);
+    el.querySelector('[data-act=card]').onclick = () => { const c = el.querySelector('.rc'); c.hidden = !c.hidden; if (!c.hidden) c.innerHTML = cardHTML(r); };
+    el.querySelector('[data-act=del]').onclick = () => { if (confirm('Delete this round from My Stats?')) { GR.remove(r.id); renderStats(); } }; });
+}
 function todayKey() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function secWords(s) { const x = +s[0], y = +s[1], f = y < 0.38 ? 'front' : y > 0.62 ? 'back' : 'middle', l = x < 0.38 ? 'left' : x > 0.62 ? 'right' : ''; return l ? (f === 'middle' ? l : f + '-' + l) : f; }
 function sheetSections(sh) { const ids = new Set(); Object.values((sh && sh.holes) || {}).forEach(h => Object.keys((h && h.sec) || {}).forEach(k => ids.add(k))); return [...ids].sort((a, b) => (parseFloat(a) - parseFloat(b)) || String(a).localeCompare(String(b))); }
@@ -3778,6 +3911,10 @@ function gpsDraw() {
   gStakes();
   gpsPuttRead();
   gpsGreenMode(Y);
+  if (gps.you && surfAt(gps.you.x, gps.you.z) === S_TEE) gps.teeSpot = [gps.you.x, gps.you.z];   // where you teed off, for Measure drive
+  // walked off the green (30+ yds from the hole after being on it): the score sheet, or straight on to the next hole
+  if (gps.beenOnGreen && !gps.green && !gps.leftDone && gps.you && Math.hypot(gps.you.x - PIN.x, gps.you.z - PIN.z) * 1.0936 > 30) { gps.leftDone = true; if (gps.onLeaveGreen) gps.onLeaveGreen(); }
+  if (gps.onDraw) gps.onDraw();
 }
 // Front and back of the green along the way the hole comes in: a red FRONT stake and a blue BACK stake with signs, so you can tell
 // which way you're looking on the green. (Fixed by the hole, not by where you stand.)
@@ -3813,6 +3950,7 @@ function gpsGreenMode(Y) {
   document.body.classList.toggle('gGreen', on);
   if (on) { gps.hudWas = HUD.collapsed(); HUD.auto = true; HUD.set(true, false); if (!state.overview) { state.overview = true; viewLabel(); camSnap = true; } }
   else if (HUD.auto) { HUD.auto = false; HUD.set(gps.hudWas, false); }
+  if (on) { gps.beenOnGreen = true; gps.leftDone = false; }
 }
 // ---------- putt read (GPS mode, on the green): the game's own roll physics, run as a separate simulation ----------
 // line: for a given pace, the start direction that rolls into the cup (bisection on which side of the cup the ball passes);
@@ -3975,6 +4113,67 @@ if (MODE === 'gps') {
         placeFlag(Y.x + Math.sin(b) * d, Y.z - Math.cos(b) * d, 'by camera'); } });
   };
   window.__gpsPlaceFlag = placeFlag;   // for tests
+  // ---- scorekeeping (My Stats): score, putts and fairway for this hole; Measure drive on driver holes
+  const CID = COURSE.id, CL = courseLabel(), hn = HD.num, par = HD.par, sheet = $('scoreSheet');
+  const recNow = () => { const r = GR.cur(CID, CL, TEESET, false); return r && r.holes[hn] || null; };
+  const holeNums = [...$('holeSel').options].map(o => +o.value), nextHole = holeNums[holeNums.indexOf(hn) + 1];
+  const driverHole = par >= 4 && holeLenYds >= 260;                     // a par 4 or 5 long enough for a driver
+  const dTxt = yds => UNITS === 'm' ? Math.round(yds / 1.0936) + ' m' : yds + ' yds';
+  const FW = { hit: 'fairway ✓', L: 'missed left', R: 'missed right' };
+  const scoreUI = () => {
+    const h = recNow(), bits = [];
+    if (h && h.score) bits.push(`#${hn}: <b>${h.score}</b> ${SCORE_NAME(h.score - par)}` + (h.putts != null ? ` · ${h.putts} putt${h.putts === 1 ? '' : 's'}` : ''));
+    if (h && par >= 4 && h.fir) bits.push(FW[h.fir]); if (h && h.drive) bits.push('drive ' + dTxt(h.drive));
+    const r = GR.cur(CID, CL, TEESET, false); if (r) { const H = Object.values(r.holes).filter(x => x.score > 0); if (H.length) { const d = H.reduce((a, x) => a + x.score - x.par, 0); bits.push(`round ${H.reduce((a, x) => a + x.score, 0)} (${d === 0 ? 'E' : d > 0 ? '+' + d : d}) thru ${H.length}`); } }
+    $('gScoreTxt').innerHTML = bits.join(' · ');
+    $('gScoreBtn').textContent = h && h.score ? '📝 Edit score' : '📝 Score';
+    const away = gps.you ? Math.hypot(gps.you.x - teeC[0], gps.you.z - teeC[1]) * YD : 0;
+    $('gDrive').hidden = !(driverHole && gps.you && away > 60 && !gps.green && !(h && h.score));
+    $('gDrive').textContent = h && h.drive ? `📏 ${dTxt(h.drive)} · again` : '📏 Measure drive';
+  };
+  gps.onDraw = scoreUI;
+  gps.onLeaveGreen = () => { const h = recNow(), scored = !!(h && h.score);
+    if (AIDS.askScore && !scored) { openScore(); return; }                 // My Settings → After each hole → Ask for my score
+    if (nextHole && sheet.hidden) { toast('Hole ' + nextHole, scored ? 'on to the next tee' : 'score sheet is off (My Settings)', 1600); setTimeout(() => loadHole(nextHole), 900); } };
+  const closeSheet = () => { sheet.hidden = true; sheet.innerHTML = ''; };
+  const openScore = () => {
+    const h = recNow() || {}; let sc = h.score || par, pu = h.putts != null ? h.putts : 2, fir = h.fir || null;
+    const draw = () => {
+      if (pu > sc - 1) pu = Math.max(0, sc - 1);
+      const vals = []; for (let v = Math.max(1, par - 2); v <= par + 4; v++) vals.push(v);
+      sheet.innerHTML = `<div class="ssHead">Hole ${hn} · Par ${par}<button class="ssX" aria-label="Close">✕</button></div>
+        <div class="ssLbl">Score</div><div class="ssRow">${vals.map(v => `<button data-s="${v}" class="${v === sc ? 'on' : ''}"><b>${v}</b><small>${SCORE_NAME(v - par)}</small></button>`).join('')}<button data-s="${sc > par + 4 ? sc + 1 : par + 5}" class="${sc > par + 4 ? 'on' : ''}"><b>${sc > par + 4 ? sc : '+'}</b><small>${sc > par + 4 ? 'tap for more' : 'more'}</small></button></div>
+        <div class="ssLbl">Putts</div><div class="ssRow">${[0, 1, 2, 3, 4].map(v => `<button data-p="${v}" class="${v === pu ? 'on' : ''}"${v > sc - 1 ? ' disabled' : ''}><b>${v}</b></button>`).join('')}</div>
+        ${par >= 4 ? `<div class="ssLbl">Fairway off the tee</div><div class="ssRow fw"><button data-f="L" class="${fir === 'L' ? 'on' : ''}">⬅ Left</button><button data-f="hit" class="${fir === 'hit' ? 'on' : ''}">✓ Hit</button><button data-f="R" class="${fir === 'R' ? 'on' : ''}">Right ➡</button></div>` : ''}
+        ${h.drive ? `<div class="ssNote">Drive measured: ${dTxt(h.drive)}</div>` : ''}
+        <div class="ssAct"><button class="ssSave${nextHole ? '' : ' go'}">Save</button>${nextHole ? `<button class="ssNext go">Save · hole ${nextHole} ›</button>` : ''}</div>`;
+      sheet.querySelector('.ssX').onclick = closeSheet;
+      sheet.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { sc = +b.dataset.s; draw(); });
+      sheet.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { pu = +b.dataset.p; draw(); });
+      sheet.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { fir = fir === b.dataset.f ? null : b.dataset.f; draw(); });
+      const save = () => { GR.setHole(CID, CL, TEESET, hn, { par, score: sc, putts: pu, fir: par >= 4 ? fir : null }); closeSheet(); scoreUI(); if (window.renderStats) renderStats(); };
+      sheet.querySelector('.ssSave').onclick = () => { save(); toast(`#${hn}: ${sc}`, SCORE_NAME(sc - par), 1400); };
+      const nx = sheet.querySelector('.ssNext'); if (nx) nx.onclick = () => { save(); loadHole(nextHole); };
+    };
+    sheet.hidden = false; draw();
+  };
+  $('gScoreBtn').onclick = e => { e.stopPropagation(); openScore(); };
+  $('gCardBtn').onclick = e => { e.stopPropagation(); const r = GR.cur(CID, CL, TEESET, false);
+    sheet.innerHTML = `<div class="ssHead">${CL} · today<button class="ssX" aria-label="Close">✕</button></div>` + (r ? cardHTML(r) : '<p class="ssNote">No holes scored yet today. Tap 📝 Score after each hole.</p>');
+    sheet.hidden = false; sheet.querySelector('.ssX').onclick = closeSheet; };
+  // 📏 Measure drive: at your ball after the tee shot. From where you stood on the tee (else the tee you chose) to here; and the
+  // fairway: on it = hit, else which side of the hole's line you're on
+  $('gDrive').onclick = e => { e.stopPropagation(); if (!gps.you) return;
+    const T = gps.teeSpot || teeC, x = gps.you.x, z = gps.you.z, yds = Math.round(Math.hypot(x - T[0], z - T[1]) * YD);
+    let fir; const sf = surfAt(x, z);
+    if (sf === S_FAIR || sf === S_GREEN || sf === S_FRINGE) fir = 'hit';
+    else { let best = null; for (let i = 0; i + 1 < playLine.length; i++) { const [ax, az] = playLine[i], [bx, bz] = playLine[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+        if (!best || d < best.d) best = { d, cross: dx * (z - az) - dz * (x - ax) }; }
+      fir = best && best.cross > 0 ? 'R' : 'L'; }
+    const h = recNow() || {}; GR.setHole(CID, CL, TEESET, hn, { par, drive: yds, fir: h.fir || fir });
+    toast('Drive ' + dTxt(yds), FW[h.fir || fir] + (gps.teeSpot ? '' : ' · measured from the tee box'), 2400); scoreUI(); if (window.renderStats) renderStats(); };
+  scoreUI();
   $('gPuttGo').onclick = e => { e.stopPropagation(); gpsPuttGo(); };
   $('gPuttRe').onclick = e => { e.stopPropagation(); gpsPuttRead(); };
   $('gHere').onclick = e => { e.stopPropagation(); gps.setting = !gps.setting; $('gHere').classList.toggle('on', gps.setting); if (gps.setting) toast('Tap where you are', 'on the course or the map', 1800); };
@@ -4594,7 +4793,8 @@ window.renderBag = renderBag; renderCards(); renderResume(); renderReady(); load
     try { localStorage.setItem('homeTab', t); } catch (e) {}
     document.getElementById('home').scrollTop = 0;
   }
-  tabs.forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  tabs.forEach(b => b.addEventListener('click', () => { setTab(b.dataset.tab); if (b.dataset.tab === 'stats') renderStats(); }));
+  renderStats();
   let start = 'courses'; try { start = localStorage.getItem('homeTab') || 'courses'; } catch (e) {}
   if (start === 'courses' && !Object.keys(MYC).length) start = 'find';
   setTab(start); window.setHomeTab = setTab;
