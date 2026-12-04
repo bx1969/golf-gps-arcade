@@ -3758,7 +3758,7 @@ function gpsDraw() {
   gpsPuttRead();
   gpsGreenMode(Y);
 }
-// Front and back of the green along the way the hole comes in: a red FRONT stake and a black BACK stake with signs, so you can tell
+// Front and back of the green along the way the hole comes in: a red FRONT stake and a blue BACK stake with signs, so you can tell
 // which way you're looking on the green. (Fixed by the hole, not by where you stand.)
 const STAKE_TEX = {};
 function stakeTex(txt, bg) {
@@ -3774,7 +3774,7 @@ function gStakes() {
   let f = null, b = null; for (let t = -60; t <= 60; t += 0.25) { const q = [gMid[0] + ux * t, gMid[1] + uz * t]; if (pip(q, ourGreen)) { if (f === null) f = t; b = t; } }
   if (f === null) return;
   gps.stakes = [];
-  [[f - 0.4, 'FRONT', '#d62828', 0xd62828], [b + 0.4, 'BACK', '#151515', 0x151515]].forEach(([t, txt, bg, col]) => {
+  [[f - 0.4, 'FRONT', '#d62828', 0xd62828], [b + 0.4, 'BACK', '#1f6fd1', 0x1f6fd1]].forEach(([t, txt, bg, col]) => {
     const x = gMid[0] + ux * t, z = gMid[1] + uz * t, y = sampleH(x, z);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 8), new THREE.MeshLambertMaterial({ color: col }));
     pole.position.set(x, y + 0.6, z); scene.add(pole); gps.objs.push(pole);
