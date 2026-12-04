@@ -2847,12 +2847,43 @@ const flagCloth = (function () {
   tick(0, 1);
   return { tick };
 })();
+// cart paths in 3D: a concrete ribbon on the ground (the painted line stays underneath for the map views), with expansion joints
+(function cartPaths() {
+  const paths = feats.filter(f => f.k === 'cartpath'); if (!paths.length) return;
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const x = cv.getContext('2d'), r = mulberry(31);
+  x.fillStyle = 'rgb(196,191,178)'; x.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 2600; i++) { const v = 150 + r() * 80 | 0; x.fillStyle = `rgba(${v},${v - 3},${v - 10},${0.25 + r() * 0.35})`; x.fillRect(r() * 128, r() * 256, 1 + r() * 2, 1 + r() * 2); }   // aggregate
+  for (let i = 0; i < 14; i++) { x.fillStyle = `rgba(90,85,75,${0.05 + r() * 0.06})`; x.beginPath(); x.ellipse(r() * 128, r() * 256, 6 + r() * 20, 4 + r() * 14, r() * 3, 0, 7); x.fill(); }   // stains
+  x.fillStyle = 'rgba(70,66,58,0.55)'; x.fillRect(0, 0, 128, 2);                                 // a joint every 3 m
+  const g2 = x.createLinearGradient(0, 0, 128, 0); g2.addColorStop(0, 'rgba(60,58,50,0.35)'); g2.addColorStop(0.06, 'rgba(0,0,0,0)'); g2.addColorStop(0.94, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(60,58,50,0.35)');
+  x.fillStyle = g2; x.fillRect(0, 0, 128, 256);                                                     // worn edges
+  const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const P = [], U = [], I = [], half = 1.2;
+  paths.forEach(f => {
+    const pts = []; for (let i = 0; i + 1 < f.p.length; i++) { const [ax, az] = f.p[i], [bx, bz] = f.p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5));
+      for (let k = 0; k < n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]); }
+    pts.push(f.p[f.p.length - 1]); if (pts.length < 2) return;
+    let along = 0; const base = P.length / 3;
+    pts.forEach(([px, pz], i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+      if (i) along += Math.hypot(px - pts[i - 1][0], pz - pts[i - 1][1]);
+      for (const sd of [-1, 1]) { const qx = px + nx * half * sd, qz = pz + nz * half * sd; P.push(qx, sampleH(qx, qz) + 0.03, qz); U.push(sd < 0 ? 0 : 1, along / 3); }
+      if (i) { const k = base + i * 2; I.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+    });
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m);
+})();
 // tee markers
 (function () {
-  const t = tees.reduce((best, p) => { const c = centroid(p); const d = Math.hypot(c[0], c[1]); return (!best || d < best.d) ? { c, p, d } : best; }, null);
-  const dir = new THREE.Vector2(PIN.x - t.c[0], PIN.z - t.c[1]).normalize();
-  [-1, 1].forEach(sd => { const x = t.c[0] - dir.y * 3 * sd, z = t.c[1] + dir.x * 3 * sd;
-    const mk = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshLambertMaterial({ color: 0xd4a017 })); mk.position.set(x, sampleH(x, z) + 0.1, z); scene.add(mk); });
+  // a pair of painted balls (12.7 cm, like real ones) either side of the tees you chose, a step ahead of where you tee up,
+  // in the usual colours: back blue, middle white, forward red, short gold
+  const c = teeC, aim = playLine[1] || [PIN.x, PIN.z], dir = new THREE.Vector2(aim[0] - c[0], aim[1] - c[1]).normalize();
+  const col = { back: 0x1f5fbf, middle: 0xf2f2f2, forward: 0xc62828, short: 0xe0b020 }[TEESET] || 0x1f5fbf;
+  const geo = new THREE.SphereGeometry(0.0635, 24, 16), mat = new THREE.MeshPhongMaterial({ color: col, shininess: 60, specular: 0x555555 });
+  [-1, 1].forEach(sd => { const x = c[0] - dir.y * 3.2 * sd + dir.x * 1.2, z = c[1] + dir.x * 3.2 * sd + dir.y * 1.2;
+    const mk = new THREE.Mesh(geo, mat); mk.position.set(x, sampleH(x, z) + 0.055, z); mk.castShadow = true; scene.add(mk); });
 })();
 // ball, trail, aim line
 var ballK = 0.5;   // ball size factor (the smaller ball, always)
