@@ -2127,6 +2127,7 @@ function distToHoleLine(x, z) { let m = 1e9; for (const [P0, P1] of [...playLine
     // crown hanging over a fairway/green/tee? (aerial canopy often catches edge trees) -> drop it
     let over = 0; for (let k = 0; k < 8; k++) { const ss = surfAt(x + Math.cos(k * Math.PI / 4) * r * 0.8, z + Math.sin(k * Math.PI / 4) * r * 0.8); if (ss === S_FAIR || ss === S_GREEN || ss === S_TEE) over++; }
     if (over >= 3) continue;
+    if (rnd() < 0.3) continue;   // thinned by 30%: the picture trees fill more of the view than the old crowns did
     trees.push({ x, z, y: sampleH(x, z), pine, sp, h, r, cy: cyy, cv, seed: rnd(), far });
   }
 })();
