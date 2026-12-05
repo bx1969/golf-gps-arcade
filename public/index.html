@@ -1889,9 +1889,9 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
   const fx = (lon - BX0) / (BX1 - BX0) * DW - 0.5, fy = (BY1 - lat) / (BY1 - BY0) * DH - 0.5;
   const h = demAt(fx, fy); H[j * (NX + 1) + i] = h; if (h < minH) minH = h;
 }
-// gaussian smooth (sigma ~2.5 m) to remove 10 cm quantisation steps
+// light gaussian smooth (sigma 0.9 m): just enough to hide the 5 cm height steps, so mounds keep their shape (was 1.8 m)
 (function smooth() {
-  const r = 5, s = 1.8, k = []; let ks = 0;
+  const r = 3, s = 0.9, k = []; let ks = 0;
   for (let i = -r; i <= r; i++) { const v = Math.exp(-i * i / (2 * s * s)); k.push(v); ks += v; }
   const W = NX + 1, Hh = NZ + 1, tmp = new Float32Array(W * Hh);
   for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) { let a = 0; for (let t = -r; t <= r; t++) a += H[j * W + Math.min(W - 1, Math.max(0, i + t))] * k[t + r]; tmp[j * W + i] = a / ks; }
@@ -2482,7 +2482,7 @@ const tex = new THREE.CanvasTexture(texCanvas); tex.colorSpace = THREE.SRGBColor
 
 // terrain mesh (2 m vertices)
 (function terrainMesh() {
-  const SEG = 2, sx = Math.floor(NX / SEG), sz = Math.floor(NZ / SEG);
+  const SEG = 1, sx = Math.floor(NX / SEG), sz = Math.floor(NZ / SEG);
   const geo = new THREE.PlaneGeometry(sx * SEG, sz * SEG, sx, sz); geo.rotateX(-Math.PI / 2);
   geo.translate(WX0 + sx * SEG / 2, 0, WZ0 + sz * SEG / 2);
   const pos = geo.attributes.position, uv = geo.attributes.uv;
