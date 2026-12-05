@@ -3216,7 +3216,7 @@ function swing(power, acc) {
     state.spinCheck = RL ? RL.check : s === S_ROUGH ? 0.4 : chip ? 0.75 : state.club >= 9 ? 0.25 : state.club >= 3 ? 0.33 : 0.7;
     state.ball.y += 0.02;
   }
-  if (windGust > windSpeed && windSpeed > 0) WIND.setLength(windSpeed + Math.random() * (windGust - windSpeed) * 0.7);   // this shot's gust
+  if (windGust > windSpeed && windSpeed > 0) { const u = Math.random(); WIND.setLength(windSpeed + u * u * (windGust - windSpeed) * 0.35); }   // this shot's gust: usually little, now and then a third of the way to the peak gust
   state.stroke++; state.restTimer = 0; aimLine.visible = false; ring.visible = false; ribbon.visible = false;
   updateUI();
 }
@@ -3227,7 +3227,7 @@ function gradAt(x, z) { const e = 0.5; return [(sampleH(x + e, z) - sampleH(x - 
 
 // ball feel: how much the spin acts (hook / slice curve, and the backspin that checks and pulls back after landing) and how much the
 // wind pushes the ball in the air, as fractions of the full physics
-const SPIN_K = 0.85, WIND_K = 0.95;
+const SPIN_K = 0.85, WIND_K = 0.8;   // wind: reports are measured 10 m up; most of a shot flies lower, where it blows less
 function step(dt) {
   const b = state.ball, v = state.vel;
   if (state.mode === 'flight') {
