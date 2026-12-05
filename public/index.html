@@ -287,7 +287,7 @@
   .btnS { font: inherit; font-size: 13.5px; font-weight: 600; border: 1px solid rgba(255,255,255,0.3); border-radius: 9px; padding: 8px 12px; background: rgba(255,255,255,0.1); color: #fff; cursor: pointer; }
 
   body[data-mode="gps"] #helpBtn, body[data-mode="gps"] #help,
-  body[data-mode="gps"] #controls, body[data-mode="gps"] #meterWrap, body[data-mode="gps"] #btnFly, body[data-mode="gps"] #btnSlow, body[data-mode="gps"] #btnReset { display: none !important; }
+  body[data-mode="gps"] #controls, body[data-mode="gps"] #meterWrap, body[data-mode="gps"] #btnFly, body[data-mode="gps"] #btnSlow, body[data-mode="gps"] #btnReset, body[data-mode="gps"] #lieBox { display: none !important; }
   #gpsPanel, #pracBar { display: none; } body[data-mode="gps"] #gpsPanel { display: block; } body[data-mode="practice"] #pracBar { display: flex; }
   #gpsPanel { position: fixed; z-index: 5; left: 12px; bottom: 12px; width: min(330px, calc(100vw - 24px)); padding: 10px 12px; color: #fff; }
   .gRow { display: flex; gap: 6px; } .gCell { flex: 1; text-align: center; background: rgba(255,255,255,0.08); border-radius: 8px; padding: 5px 2px; }
@@ -397,8 +397,12 @@
   .crow select.msel option { color: #000; } .crow .lbB, .card .lbB { flex: none; }
   #lookBox .lkName { margin-bottom: 18px; max-width: 360px; } #lookBox .lkName input { font-family: inherit; font-size: 16px; color: #f1f4ec; background: rgba(0,0,0,0.18); border: 1.5px solid var(--line); border-radius: 9px; padding: 9px 10px; -webkit-user-select: text; user-select: text; }
   @media (max-width: 560px) { .crow { flex-wrap: wrap; } .crow .ci { flex-basis: calc(100% - 80px); } .crow select.msel { margin-left: auto; } }
-  #liePic img { display: block; width: 76px; height: 56px; border-radius: 9px; border: 1px solid rgba(216,178,90,0.45); object-fit: cover; }
-  @media (max-width: 720px) { #liePic img { width: 58px; height: 42px; border-radius: 7px; } }
+  /* the lie: a picture card under the view buttons, shown once the ball is at rest */
+  #lieBox { margin-top: 2px; border-top: 1px solid rgba(216,178,90,0.3); padding-top: 7px; text-align: center; } #lieBox[hidden] { display: none; }
+  #lieBox #lie { font-weight: 700; font-size: 13px; margin-top: 4px; letter-spacing: 0.02em; }
+  #liePic img { display: block; width: 100%; max-width: 118px; margin: 0 auto; aspect-ratio: 4 / 3; height: auto; border-radius: 10px; border: 1px solid rgba(216,178,90,0.45); object-fit: cover; }
+  @media (max-width: 720px) { #lieBox #lie { font-size: 11.5px; } #liePic img { border-radius: 8px; } }
+  #hud .row { justify-content: flex-start; gap: 34px; }
   #liePic { display: block; margin-top: 3px; } #liePic[hidden] { display: none; } #liePic svg { width: 66px; height: 42px; display: block; border-radius: 6px; background: linear-gradient(#9cc6e8, #cfe3f1 55%); }
   @media (max-width: 720px) { #liePic svg { width: 50px; height: 32px; } }
 
@@ -543,7 +547,6 @@
   <div class="row" style="margin-top:6px">
     <div><div class="k">Stroke</div><div class="big" id="stroke">1</div></div>
     <div><div class="k">To pin</div><div class="big" id="toPin">—</div></div>
-    <div><div class="k">Lie</div><div class="big" id="lie" style="font-size:16px;padding-top:4px">Tee</div><span id="liePic" hidden></span></div>
   </div>
   <div id="wind" style="display:none"><svg id="windArrow" viewBox="-13 -13 26 26"><g id="windG"></g></svg><span id="windTxt"></span></div>
   <div class="sub" id="elev"></div>
@@ -563,6 +566,7 @@
   <button id="btnHome" title="Leave this round (you can pick it up again from the home screen)">⏏ Exit</button>
   <button id="btnReset" title="Start the hole over">Restart</button>
   <button id="btnReport" title="Report something wrong with this hole">⚑ Report</button>
+  <div id="lieBox" hidden><span id="liePic" hidden></span><div id="lie">Tee</div></div>
 </div>
 
 <div id="gpsPanel" class="panel">
@@ -3385,7 +3389,7 @@ function updateUI() {
     $('lie').textContent = state.done ? 'Holed' : state.mode !== 'rest' ? '—' : RL ? RL.name : SURF_NAME[sf] || '—';   // the lie only once the ball has stopped
     // the lie picture only once the ball has stopped (not while it flies, rolls or waits for a drop)
     const kind = state.done || state.mode !== 'rest' ? null : RL ? state.roughLie : ({ [S_TEE]: state.club === 0 ? 'tee' : 'teelow', [S_FAIR]: 'fairway', [S_FRINGE]: 'fringe', [S_GREEN]: 'green', [S_BUNKER]: 'bunker' })[sf] || null;
-    const pic = $('liePic'); if (kind) { if (pic.dataset.k !== kind) { pic.innerHTML = `<img src="img/lie/${kind === 'teelow' ? 'tee' : kind}.webp" alt="">`; /* photo-style lie pictures, img/lie/*.webp */ pic.dataset.k = kind; } pic.hidden = false; } else pic.hidden = true; }
+    const pic = $('liePic'); if (kind) { if (pic.dataset.k !== kind) { pic.innerHTML = `<img src="img/lie/${kind === 'teelow' ? 'tee' : kind}.webp" alt="">`; /* photo-style lie pictures, img/lie/*.webp */ pic.dataset.k = kind; } pic.hidden = false; } else pic.hidden = true; $('lieBox').hidden = !kind; }
   const cl = CLUBS[state.club]; $('clubName').textContent = cl[1];
   { const sw = $('swing'), pt = state.club === PUTTER; if (sw.classList.contains('putt') !== pt) { sw.classList.toggle('putt', pt); sw.querySelector('.lb').textContent = pt ? 'PUTT' : 'SWING'; } }   /* putter: putter icon, PUTT */
   $('clubDist').textContent = state.club === PUTTER ? 'grid = feet (level)' : du(bagYds(cl[0]) / 1.0936) + ' ' + UL();
