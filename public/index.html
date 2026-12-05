@@ -534,11 +534,18 @@
 </div></div>
 <div id="loading"><img src="img/splash.webp" alt="Get fairway ready · Golf GPS &amp; Arcade"><div id="loadBar"><i></i></div><div id="loadTxt">Loading…</div></div>
 <script>
-// splash: the bar creeps toward the end while the hole builds (the real time isn't known), and fills when it's done
-(function () { const el = document.getElementById('loading'), bar = el.querySelector('#loadBar i'); let t0 = performance.now(), on = true;
-  window.showLoading = msg => { if (el.style.display === 'none' || !on) { t0 = performance.now(); bar.style.width = '0'; } on = true; el.style.display = 'flex'; if (msg) document.getElementById('loadTxt').textContent = msg; };
-  new MutationObserver(() => { if (el.style.display === 'none') { on = false; bar.style.width = '100%'; } }).observe(el, { attributes: true, attributeFilter: ['style'] });
-  (function tick() { if (on) bar.style.width = (92 * (1 - Math.exp(-(performance.now() - t0) / 2500))).toFixed(1) + '%'; requestAnimationFrame(tick); })(); })();
+// splash: the bar shows real progress. Loading steps call loadStep(fraction, text); the bar glides to that point and, during a long
+// step, creeps a little further so it never looks stuck. loadStep resolves after the browser has painted, so a long build can
+// hand control back and the bar visibly moves.
+(function () { const el = document.getElementById('loading'), bar = el.querySelector('#loadBar i'), txt = document.getElementById('loadTxt');
+  let shown = 0, target = 0, tStep = performance.now(), on = true;
+  const reset = () => { shown = target = 0; tStep = performance.now(); bar.style.width = '0'; };
+  window.showLoading = msg => { if (el.style.display === 'none' || !on) reset(); on = true; el.style.display = 'flex'; if (msg) txt.textContent = msg; };
+  window.loadStep = (f, msg) => { if (f > target) { target = Math.min(1, f); tStep = performance.now(); } if (msg) txt.textContent = msg;
+    return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
+  new MutationObserver(() => { if (el.style.display === 'none') { on = false; shown = target = 1; bar.style.width = '100%'; } }).observe(el, { attributes: true, attributeFilter: ['style'] });
+  (function tick() { if (on) { const creep = Math.min(0.08, (performance.now() - tStep) / 40000), goal = Math.min(0.97, target + creep);
+      shown += (goal - shown) * 0.2; bar.style.width = (shown * 100).toFixed(1) + '%'; } requestAnimationFrame(tick); })(); })();
 </script>
 <canvas id="c"></canvas>
 
@@ -1808,7 +1815,16 @@ async function loadCourse(id, holeNum) {
   const c = COURSES.find(c => c.id === id) || COURSES[0];
   showLoading('Loading ' + c.label + '…');
   { const sh = pinSheet(nineOf(c.id)); if (sh && sh.type === 'sections' && todaySection(nineOf(c.id)) === undefined) await askSection(COURSES.find(x => x.id === nineOf(c.id)) || c); }   // first round of the day on a section course
-  const getC = async x => { if (!courseCache[x.id]) { const r = await fetch(x.file); courseCache[x.id] = await r.json(); } return courseCache[x.id]; };
+  // download with progress (the bar's first 35%); the size header may be the compressed size, so the fraction is capped
+  const files = c.combo ? c.combo.length : 1; let got = 0;
+  const getC = async x => { if (!courseCache[x.id]) { const r = await fetch(x.file), len = +r.headers.get('content-length') || 0;
+      if (!r.body || !r.body.getReader) courseCache[x.id] = await r.json();
+      else { const rd = r.body.getReader(), parts = []; let n = 0;
+        for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length;
+          loadStep(0.03 + 0.32 * Math.min(1, (got + (len ? Math.min(1, n / len) : 0.5)) / files)); }
+        const all = new Uint8Array(n); let o = 0; parts.forEach(p => { all.set(p, o); o += p.length; });
+        courseCache[x.id] = JSON.parse(new TextDecoder().decode(all)); }
+      got++; } return courseCache[x.id]; };
   if (c.combo && !courseCache[c.id]) {
     // an 18 of two nines: the second nine's holes become 10-18, each hole remembering its own nine and number (pins, reports)
     const [A, B] = await Promise.all(c.combo.map(id => getC(COURSES.find(x => x.id === id))));
@@ -1816,7 +1832,7 @@ async function loadCourse(id, holeNum) {
     courseCache[c.id] = { id: c.id, club: A.club, course: c.course, holes: [...A.holes.map(H => tag(H, A, 0)), ...B.holes.map(H => tag(H, B, 9))],
       teeTotals: c.teeTotals, lidar: A.lidar, greenFlags: (A.greenFlags || 0) + (B.greenFlags || 0) };
   } else if (!c.combo) await getC(c);
-  await fetchWeather(nineOf(c.id));
+  await loadStep(0.36, 'Checking today’s weather…'); await fetchWeather(nineOf(c.id));
   if (CURRENT) { CURRENT.dispose(); CURRENT = null; }
   COURSE = courseCache[c.id]; HOLES = COURSE.holes; SCORES = RESUME && RESUME.course === c.id ? Object.assign({}, RESUME.scores) : {};
   markPlayed(c.id);
@@ -1841,12 +1857,17 @@ function loadHole(num) {
   if (CURRENT) { CURRENT.dispose(); CURRENT = null; }
   showLoading('Building the hole…');
   const HDn = HOLES.find(h => h.num === num);
-  loadPhoto(HDn).then(() => setTimeout(() => { if (CURRENT) { CURRENT.dispose(); CURRENT = null; } CURRENT = playHole(HDn); document.getElementById('loading').style.display = 'none'; document.getElementById('holeSel').value = num; try { history.replaceState(null, '', '#' + COURSE.id + '-' + num); } catch (e) {} }, 30));
+  const tok = window.__holeTok = (window.__holeTok || 0) + 1;
+  loadPhoto(HDn).then(() => setTimeout(async () => { if (CURRENT) { CURRENT.dispose(); CURRENT = null; }
+    let built; try { built = await playHole(HDn, tok); } catch (e) { if (e === STALE) return; throw e; }
+    if (tok !== window.__holeTok) { built.dispose(); return; } CURRENT = built; document.getElementById('loading').style.display = 'none'; document.getElementById('holeSel').value = num; try { history.replaceState(null, '', '#' + COURSE.id + '-' + num); } catch (e) {} }, 30));
 }
 </script>
 <script>
-function playHole(HD) {
+const STALE = {};   // thrown by a hole build that a newer hole load has replaced
+async function playHole(HD, tok) {
 'use strict';
+const ldStep = async (f, msg) => { await loadStep(f, msg); if (tok !== undefined && tok !== window.__holeTok) throw STALE; };
 window.gpsFix = null;   // the last hole's live-GPS hook (GPS mode sets a new one below)
 const AC = new AbortController(), SIG = { signal: AC.signal }; let alive = true;
 const DEM = HD.dem, GREEN1M = HD.green;
@@ -1871,6 +1892,7 @@ const SRC_ID = HD.srcId || COURSE.id, SRC_NUM = HD.srcNum || HD.num;   // the ni
 const daily = mulberry(hashStr(SRC_ID + '-' + SRC_NUM + '-' + dateKey));
 const dailyWind = mulberry(hashStr(SRC_ID + '-wind-' + dateKey));
 
+await ldStep(0.4, 'Shaping the ground…');
 // ---------- height field ----------
 const Z = DEM.z.map(r => r.map(v => DEM.base + v * DEM.step)); const DW = DEM.w, DH = DEM.h;
 function demAt(fx, fy) { // bicubic (Catmull-Rom) on DEM pixel coords
@@ -1917,6 +1939,7 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     }
 })();
 
+await ldStep(0.47);
 // ---------- layout features in world coords ----------
 // a feature can be one ring or several (multipolygon pieces): give every ring its own entry
 const feats = HD.feats.flatMap(f => (Array.isArray(f.pts[0][0]) ? f.pts : [f.pts]).map(r => ({ k: f.k, lv: f.lv, p: r.map(([la, lo]) => [toX(lo), toZ(la)]) })));
@@ -2058,6 +2081,7 @@ const ditches = (HD.waterways || []).map(w => {
   return { river, poly: left.concat(right.reverse()), bottom };
 }).filter(d => d.bottom.length > 2);
 
+await ldStep(0.5, 'Laying out fairways and greens…');
 // ---------- surface map (1 m) ----------
 const S_ROUGH = 0, S_FAIR = 1, S_GREEN = 2, S_TEE = 3, S_BUNKER = 4, S_WATER = 5, S_FRINGE = 6, S_DITCH = 7;
 const SURF = new Uint8Array(NX * NZ);
@@ -2112,6 +2136,7 @@ const MIX = { south: [['pine', 0.46], ['oak', 0.7], ['liveoak', 0.83], ['magnoli
               pacific: [['cypress', 0.42], ['pine', 0.76], ['oak', 0.985], ['snag', 1]],
               palm: [['palm', 0.46], ['liveoak', 0.66], ['oak', 0.8], ['pine', 0.93], ['magnolia', 0.99], ['snag', 1]] }[REGION];
 function pickSpecies(r) { const u = r(); return MIX.find(([, c]) => u < c)[0]; }
+await ldStep(0.53, 'Planting trees…');
 // ---------- trees from aerial canopy map ----------
 const trees = []; // {x,z,y,type,h,r,cy}
 function distToHoleLine(x, z) { let m = 1e9; for (const [P0, P1] of [...playLine.slice(0, -1).map((p, i) => [p, playLine[i + 1]]), teeShotLine]) { const [ax, az] = P0, [bx, bz] = P1; const dx = bx - ax, dz = bz - az; let t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz); t = Math.max(0, Math.min(1, t)); m = Math.min(m, Math.hypot(ax + t * dx - x, az + t * dz - z)); } return m; }
@@ -2247,6 +2272,7 @@ const GROUND_TEX = window.__groundTex || (window.__groundTex = (() => {
   names.forEach(n => { const t = tl.load(`img/ground/${n}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; tex[n] = t; });
   return { names, tex, mean };
 })());
+await ldStep(0.56);
 // ---------- three.js scene ----------
 const canvas = document.getElementById('c');
 const renderer = RENDERER || (RENDERER = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true }));   // (stencil: the cup is seen through the hole)
@@ -2368,10 +2394,12 @@ const texCanvas = document.createElement('canvas'); texCanvas.width = NX * PX; t
 // which ground photo goes where (img/ground/*.webp): two weight maps, painted with the course; linear filtering blends the edges
 // W1: rough, fairway, green, sand · W2: fringe (and first cut), tee
 const GW1 = new Uint8Array(texCanvas.width * texCanvas.height * 4), GW2 = new Uint8Array(texCanvas.width * texCanvas.height * 4);
-(function paintTexture() {
+await ldStep(0.58, 'Painting the course…');
+await (async function paintTexture() {
   const c = texCanvas.getContext('2d'), W = texCanvas.width, Hh = texCanvas.height;
   const img = c.createImageData(W, Hh), d = img.data, rnd = mulberry(7);
   const TSURF = rasterize(W, Hh, PX);
+  await ldStep(0.66);
   // anti-aliased coverage of the mowed surfaces, so the fairway/rough line is a clean curve instead of stair-steps,
   // plus a 1.5 m "first cut" ring of slightly shorter, smoother rough along fairways, tees and greens
   const covCv = document.createElement('canvas'); covCv.width = W; covCv.height = Hh; const cc2 = covCv.getContext('2d');
@@ -2381,6 +2409,7 @@ const GW1 = new Uint8Array(texCanvas.width * texCanvas.height * 4), GW2 = new Ui
   cc2.fillStyle = 'rgb(255,255,0)'; fairways.forEach(p2 => { cpath(p2); cc2.fill(); });                                                                       // fairway coverage (red channel)
   cc2.globalCompositeOperation = 'source-over'; cc2.fillStyle = 'rgb(0,255,0)'; fairwayCuts.forEach(p2 => { cpath(p2); cc2.fill(); });
   const COV = cc2.getImageData(0, 0, W, Hh).data;
+  await ldStep(0.7);
   // hole axis for mowing stripes
   const ax = hole[hole.length - 1][0] - hole[0][0], az = hole[hole.length - 1][1] - hole[0][1], al = Math.hypot(ax, az), ux = ax / al, uz = az / al;
   // (5, water: the ground under the pond is painted as a damp bank, so where the bank rises above the water surface it reads as
@@ -2400,7 +2429,7 @@ const GW1 = new Uint8Array(texCanvas.width * texCanvas.height * 4), GW2 = new Ui
     for (let k = 0; k < 3; k++) out[k] = (D[o + k] * (1 - fu) + D[o + 4 + k] * fu) * (1 - fv) + (D[o2 + k] * (1 - fu) + D[o2 + 4 + k] * fu) * fv;
     return out;
   };
-  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+  for (let y = 0; y < Hh; y++, (y & 63) || await ldStep(0.7 + 0.16 * y / Hh)) for (let x = 0; x < W; x++) {
     const wx = WX0 + x / PX, wz = WZ0 + y / PX;
     const s = TSURF[y * W + x];
     { const fc0 = COV[(y * W + x) * 4] / 255, cut0 = COV[(y * W + x) * 4 + 1] > 127, o = ((Hh - 1 - y) * W + x) * 4;   // (rows flipped to match the course texture)
@@ -2480,6 +2509,7 @@ function placeCup() {
 let terrainObj = null;
 const tex = new THREE.CanvasTexture(texCanvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
+await ldStep(0.88, 'Building the 3D ground…');
 // terrain mesh (2 m vertices)
 (function terrainMesh() {
   const SEG = 1, sx = Math.floor(NX / SEG), sz = Math.floor(NZ / SEG);
@@ -3009,6 +3039,7 @@ const ribGeo = new THREE.BufferGeometry(); ribGeo.setAttribute('position', new T
 const ribbon = new THREE.Mesh(ribGeo, groundOverlay(new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.8, side: THREE.DoubleSide })));
 ribbon.renderOrder = 6; ribbon.frustumCulled = false; scene.add(ribbon);
 
+await ldStep(0.93, 'Reading the green…');
 // ---------- slope arrows on the green (shown when putting) ----------
 const slopeArrows = (function () {
   const geo = new THREE.BufferGeometry();
