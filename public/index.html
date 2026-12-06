@@ -1637,7 +1637,7 @@ function saveBag() { try { localStorage.setItem('bag', JSON.stringify(BAG)); } c
   (async () => { try { const db = await dbReady, user = await userReady; if (!db || !user) return; const uid = await user.id(); if (uid) await db.doc('data/users/' + uid + '/bag').set({ bag: BAG }); } catch (e) {} })(); }
 async function loadBagRemote() { try { const db = await dbReady, user = await userReady; if (!db || !user) return; const uid = await user.id(); if (!uid) return;
   const d = await db.doc('data/users/' + uid + '/bag').get(); if (d.exists && d.data().bag && d.data().bag.dist) { BAG = JSON.parse(JSON.stringify(d.data().bag)); try { localStorage.setItem('bag', JSON.stringify(BAG)); } catch (e) {} if (window.renderBag) window.renderBag(); } } catch (e) {} }
-const CHIP_YDS = 30, CHIP_MEAS = 32;   // the chip isn't a club: always there, always this far (MEAS: a full chip's total at its stock speed)
+const CHIP_YDS = 30, CHIP_MEAS = 28;   // the chip isn't a club: always there, always this far (MEAS: a full chip's total at its stock speed)
 const inBag = id => id === 'Pt' || id === 'Ch' || BAG.have.includes(id), bagYds = id => id === 'Ch' ? CHIP_YDS : BAG.dist[id] || (CLUB_DEF.find(c => c[0] === id) || [0, 0, 0])[2];
 function suggestClub(yds) {           // the shortest club in the bag that reaches, else the longest
   const opts = CLUB_DEF.filter(c => inBag(c[0])).map(c => [c[1], bagYds(c[0])]).sort((a, b) => a[1] - b[1]);
@@ -3107,7 +3107,7 @@ const CLUBS = [
   ['7i', '7 Iron', 46.7, 20, 0.26, 1.5, 152], ['8i', '8 Iron', 43.3, 23, 0.27, 1.4, 140], ['9i', '9 Iron', 40.2, 26, 0.28, 1.3, 128],
   ['PW', 'P Wedge', 37.1, 30, 0.29, 1.2, 115], ['GW', 'G Wedge', 33.8, 33, 0.30, 1.1, 100], ['SW', 'S Wedge', 30.5, 37, 0.31, 1.0, 85],
   ['LW', 'L Wedge', 26.2, 42, 0.32, 1.0, 65],
-  ['Ch', 'Chip', 13, 24, 0.08, 0.8, 30],   // a chip: an abbreviated swing, popped up softly (about 1/3 carry, 2/3 roll) so it doesn't skid across a green; always in the bag
+  ['Ch', 'Chip', 12.5, 13, 0.08, 0.8, 30],   // a chip: low bump-and-run, about 30% in the air and 70% rolling out, no backspin brake; always in the bag
   ['Pt', 'Putter', 0, 0, 0, 0.5, 0]
 ];
 const PUTTER = CLUBS.length - 1;
@@ -3238,13 +3238,13 @@ function swing(power, acc) {
     // backspin: depends on loft, lie (grass between face and ball kills spin) and how full the swing is
     const lieSpin = RL ? RL.spin : s === S_ROUGH ? 0.12 : s === S_BUNKER ? 0.6 : s === S_FRINGE ? 0.85 : 1.0;
     // m/s² of spin braking after landing; wedges (PW and up) have enough to pull the ball back
-    const loftSpin = [0.3, 0.4, 0.6, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 1.99, 2.38, 2.68, 2.87, 0.5][state.club] || 0;   // wedges -15%, then another -10%
+    const loftSpin = [0.3, 0.4, 0.6, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 1.99, 2.38, 2.68, 2.87, 0][state.club] || 0;   // wedges -15%, then another -10%
     state.spinA = loftSpin * lieSpin * (0.55 + 0.45 * power) * SPIN_K;
     const chip = CLUBS[state.club][0] === 'Ch';
     state.spinBack = state.club >= 9 && !chip && s !== S_ROUGH;
     state.spinDir = fwd.clone(); state.spinT = 0; state.landed = false; state.lieAtShot = s;
     state.bites = true;
-    state.spinCheck = RL ? RL.check : s === S_ROUGH ? 0.4 : chip ? 0.75 : state.club >= 9 ? 0.25 : state.club >= 3 ? 0.33 : 0.7;
+    state.spinCheck = RL ? RL.check : s === S_ROUGH ? 0.4 : chip ? 0.9 : state.club >= 9 ? 0.25 : state.club >= 3 ? 0.33 : 0.7;
     state.ball.y += 0.02;
   }
   if (windGust > windSpeed && windSpeed > 0) { const u = Math.random(); WIND.setLength(windSpeed + u * u * (windGust - windSpeed) * 0.35); }   // this shot's gust: usually little, now and then a third of the way to the peak gust
@@ -4253,7 +4253,9 @@ function frame(t) {
     const h = Math.max(0, state.ball.y - sampleH(state.ball.x, state.ball.z)), t = Math.min(1, h / 25);
     ballK *= 1 + 2 * t * t * (3 - 2 * t); }
   if (golfer.model && golfer.model.ballInHand && golfer.cele) ballMesh.position.copy(golfer.model.ballInHand); else ballMesh.position.copy(state.ball); if (!(golfer.model && golfer.model.ballInHand && golfer.cele)) ballMesh.position.y += (0.04 - (state.mode === 'rest' && state.roughLie && state.roughAt === state.ball.x.toFixed(2) + ',' + state.ball.z.toFixed(2) ? ROUGH_LIES[state.roughLie].sink : 0)) * ballK;
-  const cd = camera.position.distanceTo(state.ball); const sc = (camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18)) * ballK; ballMesh.scale.set(sc, sc, sc);
+  const cd = camera.position.distanceTo(state.ball); let sc = (camera.aspect < 0.9 ? Math.max(1.8, cd / 9) : Math.max(1, cd / 18)) * ballK;
+  if (golfer.model && golfer.model.ballInHand && golfer.cele) sc = Math.max(ballK * 0.9, sc * 0.5);   // in the golfer's hand (picked out of the cup): half the enlarged size, about real size
+  ballMesh.scale.set(sc, sc, sc);
   flagCloth.tick(t / 1000, dt);
   golfer.tick(dt);
   if (window.__treeLOD) window.__treeLOD();
