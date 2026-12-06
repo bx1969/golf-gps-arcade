@@ -2159,7 +2159,8 @@ function distToHoleLine(x, z) { let m = 1e9; for (const [P0, P1] of [...playLine
     // crown hanging over a fairway/green/tee? (aerial canopy often catches edge trees) -> drop it
     let over = 0; for (let k = 0; k < 8; k++) { const ss = surfAt(x + Math.cos(k * Math.PI / 4) * r * 0.8, z + Math.sin(k * Math.PI / 4) * r * 0.8); if (ss === S_FAIR || ss === S_GREEN || ss === S_TEE) over++; }
     if (over >= 3) continue;
-    trees.push({ x, z, y: sampleH(x, z), pine, sp, h, r, cy: cyy, cv, seed: rnd(), far });
+    const AK = 0.7;   // tree artwork drawn 30% smaller than its measured crown, so wooded areas read less dense
+    trees.push({ x, z, y: sampleH(x, z), pine, sp, h: h * AK, r: r * AK, cy: cyy * AK, cv: cv * AK, seed: rnd(), far });
   }
 })();
 if (trees.length > 3200) { trees.sort((a, b) => distToHoleLine(a.x, a.z) - distToHoleLine(b.x, b.z)); trees.length = 3200; }
